@@ -22,7 +22,7 @@ function idade(n){const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear(
 async function pendentes(){const s=await getDocs(collection(db,'criancas'));return s.docs.map(d=>d.data()).filter(k=>k.enviado&&!(k.laudo&&(k.laudo.ia||k.laudo.assinado))).map(k=>k.code).sort()}
 async function abrir(code){const k=(await getDoc(doc(db,'criancas',code))).data();
 let h=`<h1>${esc(code)} · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h1><div class="g">`;
-for(const [f,t] of F){const p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
+for(const [f,t] of F){let p=await getDoc(doc(db,'banco',`${code}_V${k.visita||1}_${f}`));if(!p.exists())p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
 $('#caso').innerHTML=h+`</div><textarea id="js" placeholder='{"dentes":{},"img":"boa","risco":"","orto":"","obs":"","dir":"","nota":""}'></textarea><button id="sv">Salvar rascunho</button> <span id="ok"></span>`;
 $('#sv').onclick=async()=>{try{await salvar(code,$('#js').value);$('#ok').textContent='Salvo.';listar()}catch(e){$('#ok').textContent='Erro: '+e.message}};return{code,sexo:k.sexo,idade:idade(k.nasc),visita:k.visita||1}}
 async function anteriores(code){const k=(await getDoc(doc(db,'criancas',code))).data(),atual=k.visita||1;

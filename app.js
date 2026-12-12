@@ -82,7 +82,7 @@ document.querySelectorAll('#capLista button').forEach(x=>x.addEventListener('cli
 else desenhaShots()}
 function abreCap(){const cur=kid(curC);rCapLista();$('#capBox').classList.toggle('hide',!cur);if(!cur)return;
 $('#capQuem').innerHTML=`<span class="code">${esc(cur.code)}</span> · ${esc(nome(cur))}, ${idade(cur.nasc)} anos, ${esc(cur.serie)} <span class="msg">(confirme com a criança)</span>`;desenhaShots()}
-async function thumb(c,k){const key=c+'_'+k;if(thumbs[key])return thumbs[key];const s=await getDoc(doc(db,'fotos',key));if(!s.exists())return'';return thumbs[key]=s.data().img}
+async function thumb(c,k){const key=c+'_'+k;if(thumbs[key])return thumbs[key];const vn=(kid(c)||{}).visita||1;let s=await getDoc(doc(db,'banco',`${c}_V${vn}_${k}`));if(!s.exists())s=await getDoc(doc(db,'fotos',key));if(!s.exists())return'';return thumbs[key]=s.data().img}
 function desenhaShots(){const cur=kid(curC);if(!cur)return;$('#tcle').checked=!!cur.tcle;
 $('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':'<span class="msg">sem foto</span>'}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}<button type="button" class="s" data-i="${i}">${o?'Refazer':'Fotografar'}</button></div>`}).join('');
 document.querySelectorAll('#shots button').forEach(b=>b.addEventListener('click',()=>abreCam(+b.dataset.i)));
@@ -116,8 +116,7 @@ shot={url,q,quando};$('#prev').src=url;$('#prev').classList.remove('hide');$('#v
 $('#camQ').textContent=q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73'});
 $('#camRefaz').addEventListener('click',camStep);
 $('#camUsa').addEventListener('click',async()=>{if(!shot)return;const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
-try{await setDoc(doc(db,'fotos',c+'_'+f.k),{code:c,k:f.k,img:shot.url,quando:shot.quando,por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
-const vn=cur.visita||1;await setDoc(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||''});
+try{const vn=cur.visita||1;await setDoc(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
 await updateDoc(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
 $('#camUsa').disabled=false;const prox=FOTOS.findIndex((g,j)=>j>gi&&!(cur.fotos&&cur.fotos[g.k]));if(prox>=0){gi=prox;camStep()}else if(gi<4&&!(cur.fotos&&cur.fotos[FOTOS[gi+1].k])){gi++;camStep()}else{fechaCam();$('#capStatus').textContent='Fotos prontas. Confira e toque em "Concluir e enviar para laudo".'}}
 catch(e){$('#camUsa').disabled=false;$('#camQ').textContent='Não enviou: '+e.message}});
