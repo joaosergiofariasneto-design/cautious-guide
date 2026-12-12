@@ -95,3 +95,5 @@ body>*:not(#printArea){display:none!important}
 .pr-leg{font-size:8.5pt}.pr-leg span{margin-right:10px}.pr-leg i{display:inline-block;width:9px;height:9px;margin-right:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .pr-ass{margin:28px auto 0;width:70%;text-align:center}.pr-lin{border-top:1px solid #000}.pr-ass p{margin:2px 0}
 .pr-rod{font-size:8pt;color:#444;margin-top:14px;border-top:1px solid #ccc;padding-top:4px}}
+
+.bcmp{border-collapse:collapse;min-width:100%}.bcmp th,.bcmp td{padding:6px;vertical-align:top;text-align:left}.bcmp td img{width:220px;max-width:40vw;aspect-ratio:4/3;object-fit:cover;border-radius:6px;cursor:zoom-in}

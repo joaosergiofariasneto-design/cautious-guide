@@ -1,7 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, updateDoc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const FOTOS=[
 {k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
@@ -44,18 +44,18 @@ try{await signInWithPopup(auth,pr)}catch(err){if(/popup/.test(err.code||''))sign
 $('#btnSair').addEventListener('click',()=>signOut(auth));
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
-if(!on){['cadastro','captura','laudo'].forEach(x=>$('#v-'+x).classList.add('hide'));return}
+if(!on){['cadastro','captura','laudo','banco'].forEach(x=>$('#v-'+x).classList.add('hide'));return}
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
 unsub.push(onSnapshot(collection(db,'criancas'),s=>{K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
 rota()});
 
 /* rotas */
-function rota(){if(!auth.currentUser)return;const h=(location.hash||'#cadastro').slice(1);const v=['cadastro','captura','laudo'].includes(h)?h:'cadastro';
-['cadastro','captura','laudo'].forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
+function rota(){if(!auth.currentUser)return;const h=(location.hash||'#cadastro').slice(1);const v=['cadastro','captura','laudo','banco'].includes(h)?h:'cadastro';
+['cadastro','captura','laudo','banco'].forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
-if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo()}
-function refresh(){const v=(location.hash||'#cadastro').slice(1);if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco()}
+function refresh(){const v=(location.hash||'#cadastro').slice(1);if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
 
 /* cadastro */
@@ -117,6 +117,7 @@ $('#camQ').textContent=q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73'});
 $('#camRefaz').addEventListener('click',camStep);
 $('#camUsa').addEventListener('click',async()=>{if(!shot)return;const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
 try{await setDoc(doc(db,'fotos',c+'_'+f.k),{code:c,k:f.k,img:shot.url,quando:shot.quando,por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
+const vn=cur.visita||1;await setDoc(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||''});
 await updateDoc(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
 $('#camUsa').disabled=false;const prox=FOTOS.findIndex((g,j)=>j>gi&&!(cur.fotos&&cur.fotos[g.k]));if(prox>=0){gi=prox;camStep()}else if(gi<4&&!(cur.fotos&&cur.fotos[FOTOS[gi+1].k])){gi++;camStep()}else{fechaCam();$('#capStatus').textContent='Fotos prontas. Confira e toque em "Concluir e enviar para laudo".'}}
 catch(e){$('#camUsa').disabled=false;$('#camQ').textContent='Não enviou: '+e.message}});
@@ -148,7 +149,7 @@ ${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" i
 <label for="lDir">Direcionamento</label><textarea id="lDir" rows="3" ${ro?'disabled':''}>${esc(L.dir)}</textarea>
 <div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" ${ro?'disabled':''}></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" placeholder="CRO-PE 00000" ${ro?'disabled':''}></div></div>
 <p id="lMsg" class="warn"></p>
-${ro?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button>`:'<button type="button" id="lAss">Assinar laudo</button>'}
+${ro?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button> <button type="button" class="s" id="lNova">Nova visita (próximo ciclo)</button>`:'<button type="button" id="lAss">Assinar laudo</button>'}
 <h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
 $('#ficha').textContent=ficha();
 FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
@@ -157,7 +158,9 @@ document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',(
 [['#sImg','img'],['#sRisco','risco'],['#sOrto','orto'],['#sArc','arc']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
 [['#lObs','obs'],['#lDir','dir'],['#lDent','dent'],['#lCro','cro']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
 const a=$('#lAss');a&&a.addEventListener('click',()=>{const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
-if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);redraw()});
+if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);guardaVisita(k,L);redraw()});
+const nv=$('#lNova');nv&&nv.addEventListener('click',async()=>{if(nv.dataset.ok!=='1'){nv.dataset.ok='1';nv.textContent='Confirmar nova visita';$('#lMsg').textContent=`Isto guarda a visita ${k.visita||1} no banco de imagens e libera o ${k.code} para novas fotos no celular. Clique de novo para confirmar.`;return}
+nv.disabled=true;try{await guardaVisita(k,L);await updateDoc(doc(db,'criancas',k.code),{visita:(k.visita||1)+1,fotos:{},q:{},enviado:deleteField(),laudo:deleteField()});FOTOS.forEach(f=>delete thumbs[k.code+'_'+f.k]);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1}.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+e.message}});
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{delete L.assinado;salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
@@ -177,6 +180,26 @@ ${L.obs?`<h2>Observações</h2><p>${esc(L.obs)}</p>`:''}<h2>Direcionamento</h2><
 <div class="pr-ass"><div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
 <p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
 setTimeout(()=>window.print(),300)}
+function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',laudo:JSON.parse(JSON.stringify(lv))}).catch(e=>flash('Erro ao guardar a visita: '+e.message))}
+/* banco de imagens */
+let bcC='',bcPos='';
+function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${idade(k.nasc)} anos</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
+document.querySelectorAll('#tBanco tr.pick').forEach(r=>{const go=()=>abreBanco(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
+$('#bPos').innerHTML='<option value="">Escolha a posição da foto</option>'+FOTOS.map(f=>`<option value="${f.k}" ${bcPos==f.k?'selected':''}>${f.t}</option>`).join('')}
+const zoom=im=>im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()});
+async function abreBanco(code){bcC=code;const k=kid(code);$('#bBox').innerHTML='<p class="msg">Carregando o histórico…</p>';
+const [fs,vs]=await Promise.all([getDocs(query(collection(db,'banco'),where('code','==',code))),getDocs(query(collection(db,'visitas'),where('code','==',code)))]);
+const V={};fs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).f[x.k]=x});vs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).v=x});
+if(k&&k.laudo&&V[k.visita||1])V[k.visita||1].atual=k.laudo;
+const ns=Object.keys(V).map(Number).sort((a,b)=>a-b);if(!ns.length){$('#bBox').innerHTML='<p class="msg">Sem fotos guardadas para este código.</p>';return}
+const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
+const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[0];return`<th>Visita ${n}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v?' · '+x.v.idade+' anos':''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':' (não assinado)'}</span></th>`};
+$('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
+document.querySelectorAll('#bBox img').forEach(zoom)}
+$('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
+const s=await getDocs(query(collection(db,'banco'),where('k','==',bcPos)));const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
+$('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margin:0"><img src="${x.img}" alt="${esc(x.code)} visita ${x.visita}"><figcaption class="msg">${esc(x.code)} · visita ${x.visita} · ${x.idade} anos</figcaption></figure>`).join('')}</div>`:'<p class="msg">Nenhuma foto nesta posição.</p>';
+document.querySelectorAll('#bGal img').forEach(zoom)});
 function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
 return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${idade(k.nasc)} anos · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
