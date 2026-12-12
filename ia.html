@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Laudos pela IA (uso interno)</title>
+<style>body{font:15px/1.4 system-ui,sans-serif;margin:12px;background:#fff;color:#111}h1{font-size:20px;margin:4px 0}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.g figure{margin:0}.g img{width:100%;display:block;border:1px solid #ccc}
+.g figcaption{font-weight:700;font-size:16px}button{font:inherit;padding:8px 12px;margin:2px}textarea{width:100%;height:120px;font:13px monospace}
+#lista button{display:inline-block}</style></head><body>
+<h1>Laudos pela IA (uso interno)</h1>
+<p id="st">Carregando…</p>
+<div id="lista"></div>
+<div id="caso"></div>
+<p><button id="entrar" hidden>Entrar com Google</button></p>
+<script type="module">
+import { firebaseConfig } from './config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, collection, getDocs, doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const F=[['frontal','1 Frontal em oclusão'],['latd','2 Lateral direita'],['late','3 Lateral esquerda'],['ocs','4 Oclusal superior'],['oci','5 Oclusal inferior']];
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function idade(n){const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
+async function pendentes(){const s=await getDocs(collection(db,'criancas'));return s.docs.map(d=>d.data()).filter(k=>k.enviado&&!(k.laudo&&(k.laudo.ia||k.laudo.assinado))).map(k=>k.code).sort()}
+async function abrir(code){const k=(await getDoc(doc(db,'criancas',code))).data();
+let h=`<h1>${esc(code)} · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h1><div class="g">`;
+for(const [f,t] of F){const p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
+$('#caso').innerHTML=h+`</div><textarea id="js" placeholder='{"dentes":{},"img":"boa","risco":"","orto":"","obs":"","dir":"","nota":""}'></textarea><button id="sv">Salvar rascunho</button> <span id="ok"></span>`;
+$('#sv').onclick=async()=>{try{await salvar(code,$('#js').value);$('#ok').textContent='Salvo.';listar()}catch(e){$('#ok').textContent='Erro: '+e.message}};return{code,sexo:k.sexo,idade:idade(k.nasc)}}
+const SUP=['17','16','55','54','53','12','11','21','22','63','64','65','26','27'],INF=['47','46','85','84','83','42','41','31','32','73','74','75','36','37'];
+async function salvar(code,txt){const j=typeof txt=='string'?JSON.parse(txt):txt;const ok=new Set(SUP.concat(INF)),den={};
+Object.entries(j.dentes||{}).forEach(([d,c])=>{c=+c;if(ok.has(String(d))&&c>=1&&c<=5)den[d]=c});const pick=(v,a,d)=>a.includes(v)?v:d;
+const k=(await getDoc(doc(db,'criancas',code))).data();if(k.laudo&&k.laudo.assinado)throw new Error('laudo já assinado');
+const L={dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
+await updateDoc(doc(db,'criancas',code),{laudo:L});return true}
+async function listar(){const p=await pendentes();$('#st').textContent=p.length?`${p.length} criança(s) aguardando rascunho:`:'Nenhuma criança aguardando rascunho.';
+$('#lista').innerHTML=p.map(c=>`<button data-c="${esc(c)}">${esc(c)}</button>`).join('');document.querySelectorAll('#lista button').forEach(b=>b.onclick=()=>abrir(b.dataset.c));return p}
+window.ia={pendentes,abrir,salvar,listar};
+$('#entrar').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());
+onAuthStateChanged(auth,u=>{$('#entrar').hidden=!!u;if(u)listar().catch(e=>$('#st').textContent='Erro: '+e.message);else $('#st').textContent='Entre com a conta liberada.'});
+</script></body></html>
