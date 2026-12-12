@@ -1,5 +1,5 @@
 
-:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--pn:light-dark(#fff,#221f1c);--mu:light-dark(#615b54,#a39b91);--ln:light-dark(#cfc9c1,#3a3530);--ac:#c8371e;--ok:#2f6b3a;--wa:#b07a00}
+:root{color-scheme:light;--bg:#f1f7f8;--ink:#173b52;--pn:#fff;--mu:#5a7384;--ln:#cfe0e5;--ac:#c8371e;--ok:#2f7a4a;--wa:#b07a00;--br:#3d7fa3;--br2:#6fb3b4;--sol:#f3cf7a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
@@ -81,3 +81,14 @@ footer ol{margin:6px 0 0;padding-left:20px}
 .cam .shut{width:76px;height:76px;border-radius:50%;padding:0;border:5px solid #fff;background:var(--ac)!important}
 .cam .q{position:absolute;bottom:10px;left:10px;right:10px;text-align:center;font-size:16px;text-shadow:0 1px 3px #000}
 #login{max-width:420px;margin:40px auto}
+
+header{background:linear-gradient(135deg,#2f6f93,#4f9aa6);color:#fff}
+header .marca{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header .marca img{height:72px;background:#fffcf9;border-radius:12px;padding:4px 8px}
+header .marca small{display:block;font-size:14px;opacity:.9;font-weight:400}
+nav a[aria-current]{background:var(--bg);color:var(--ink)}
+button{background:var(--br);border-color:var(--br);color:#fff}
+button.s{background:transparent;color:var(--br);border-color:var(--br)}
+.code{color:var(--br)}
+footer{background:#173b52;color:#d6e6ec}footer a{color:#fff}
+.legal{font-size:13px;margin:8px 0 0}
