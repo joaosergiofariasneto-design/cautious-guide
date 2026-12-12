@@ -87,7 +87,7 @@ footer ol{margin:6px 0 0;padding-left:20px}
 body>*:not(#printArea){display:none!important}
 #printArea{display:block;color:#000;font:11pt/1.35 system-ui,Arial,sans-serif}
 #printArea h1{font-size:18pt;margin:0}#printArea h2{font-size:12pt;margin:12px 0 4px;border-bottom:1px solid #999}
-.pr-h{border-bottom:2px solid #000;margin-bottom:8px}.pr-h p{margin:2px 0 0}
+.pr-h{border-bottom:2px solid #000;margin-bottom:8px;background:none!important;color:#000!important;padding:0 0 4px!important}.pr-h *{color:#000!important}.pr-h p{margin:2px 0 0}
 .pr-rasc{border:2px solid #c8371e;color:#c8371e;text-align:center;font-weight:700;padding:4px;margin:0 0 8px}
 .pr-id{width:100%;border-collapse:collapse;margin:6px 0}.pr-id td{border:1px solid #999;padding:4px 6px;vertical-align:top}
 .pr-f{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:6px 0}.pr-f figure{margin:0}.pr-f img{width:100%;height:32mm;object-fit:cover}.pr-f figcaption{font-size:8pt;text-align:center}
