@@ -165,7 +165,7 @@ function imprime(){if(!L)return;const k=kid(lcC)||{},A=ARC[L.arc||arcPor(idade(k
 const cel=t=>{const e=EST[L.dentes[t]||0];return`<td style="${e.c?`background:${e.c};color:#fff`:''}">${t}</td>`};const ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure><img src="${i.src}"><figcaption>${esc(i.alt)}</figcaption></figure>`).join('');
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
-pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<header class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></header>
+pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<div class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></div>
 <table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${idade(k.nasc)} anos</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
 <tr><td colspan="4"><b>Paciente</b> (preencher à mão): ____________________________________________</td></tr></table>
 ${fotos?`<div class="pr-f">${fotos}</div>`:''}
