@@ -25,11 +25,11 @@ let h=`<h1>${esc(code)} · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h1><div class=
 for(const [f,t] of F){const p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
 $('#caso').innerHTML=h+`</div><textarea id="js" placeholder='{"dentes":{},"img":"boa","risco":"","orto":"","obs":"","dir":"","nota":""}'></textarea><button id="sv">Salvar rascunho</button> <span id="ok"></span>`;
 $('#sv').onclick=async()=>{try{await salvar(code,$('#js').value);$('#ok').textContent='Salvo.';listar()}catch(e){$('#ok').textContent='Erro: '+e.message}};return{code,sexo:k.sexo,idade:idade(k.nasc)}}
-const SUP=['17','16','55','54','53','12','11','21','22','63','64','65','26','27'],INF=['47','46','85','84','83','42','41','31','32','73','74','75','36','37'];
+const SUP=[],INF=[];for(const q of [1,2,5,6])for(let d=1;d<=(q<5?8:5);d++)SUP.push(''+q+d);for(const q of [3,4,7,8])for(let d=1;d<=(q<5?8:5);d++)INF.push(''+q+d);
 async function salvar(code,txt){const j=typeof txt=='string'?JSON.parse(txt):txt;const ok=new Set(SUP.concat(INF)),den={};
 Object.entries(j.dentes||{}).forEach(([d,c])=>{c=+c;if(ok.has(String(d))&&c>=1&&c<=5)den[d]=c});const pick=(v,a,d)=>a.includes(v)?v:d;
 const k=(await getDoc(doc(db,'criancas',code))).data();if(k.laudo&&k.laudo.assinado)throw new Error('laudo já assinado');
-const L={dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
+const ar=idade(k.nasc);const L={arc:ar<6?'decidua':ar<=12?'mista':'permanente',dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
 await updateDoc(doc(db,'criancas',code),{laudo:L});return true}
 async function listar(){const p=await pendentes();$('#st').textContent=p.length?`${p.length} criança(s) aguardando rascunho:`:'Nenhuma criança aguardando rascunho.';
 $('#lista').innerHTML=p.map(c=>`<button data-c="${esc(c)}">${esc(c)}</button>`).join('');document.querySelectorAll('#lista button').forEach(b=>b.onclick=()=>abrir(b.dataset.c));return p}

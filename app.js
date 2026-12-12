@@ -13,8 +13,11 @@ const GUIA={frente:'<ellipse cx="50" cy="50" rx="40" ry="17" fill="none" stroke=
 lado:'<ellipse cx="50" cy="50" rx="38" ry="18" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/>',
 arco:'<path d="M15 78 C15 20 85 20 85 78" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>',
 arcoi:'<path d="M15 22 C15 80 85 80 85 22" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>'};
-const SUP=['17','16','55','54','53','12','11','21','22','63','64','65','26','27'];
-const INF=['47','46','85','84','83','42','41','31','32','73','74','75','36','37'];
+const ARC={
+decidua:{n:'Dentição decídua',sup:['55','54','53','52','51','61','62','63','64','65'],inf:['85','84','83','82','81','71','72','73','74','75']},
+mista:{n:'Dentição mista',sup:['17','16','55','54','53','12','11','21','22','63','64','65','26','27'],inf:['47','46','85','84','83','42','41','31','32','73','74','75','36','37']},
+permanente:{n:'Dentição permanente',sup:['18','17','16','15','14','13','12','11','21','22','23','24','25','26','27','28'],inf:['48','47','46','45','44','43','42','41','31','32','33','34','35','36','37','38']}};
+const arcPor=a=>a<6?'decidua':a<=12?'mista':'permanente';
 const EST=[{n:'Sem achado',c:''},{n:'Cárie',c:'#c8371e'},{n:'Mancha/fissura suspeita',c:'#e0a100'},{n:'Restauração',c:'#2f6ea8'},{n:'Ausente',c:'#777'},{n:'Não erupcionado',c:'#b9b2a8'}];
 const DIR={baixo:'Manutenção preventiva: orientação à família, escovação supervisionada e flúor na escola. Nova triagem no próximo ciclo.',moderado:'Programa de acompanhamento: orientação à família, escovação supervisionada e flúor. Agendar avaliação clínica na unidade de saúde.',alto:'Programa intensivo: encaminhar para avaliação e tratamento clínico, orientação à família, escovação supervisionada e flúor.'};
 const $=s=>document.querySelector(s);
@@ -59,7 +62,7 @@ window.addEventListener('hashchange',rota);
 function rCad(){const b=norm($('#busca').value.trim());
 $('#tLista').innerHTML=K.filter(k=>!b||norm(k.code+' '+nome(k)+' '+k.escola).includes(b)).slice().reverse().map(k=>{const[s,c]=sit(k);return`<tr><td class="code">${esc(k.code)}</td><td>${esc(nome(k))}</td><td>${idade(k.nasc)} anos</td><td>${esc(k.serie)} ${esc(k.turma)}<br><span class="msg">${esc(k.escola)}</span></td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||`<tr><td colspan="5" class="msg">${ready?'Nenhuma criança encontrada.':'Carregando da nuvem…'}</td></tr>`;
 $('#escolas').innerHTML=[...new Set(K.map(k=>k.escola))].map(e=>`<option value="${esc(e)}">`).join('')}
-$('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)return;const a=idade(v);$('#cAviso').textContent=(a<7||a>14)?`Atenção: ${a} anos, fora da faixa do programa (7 a 14 anos).`:''});
+$('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)return;const a=idade(v);$('#cAviso').textContent=(a<0||a>110)?'Confira a data de nascimento.':''});
 $('#fCad').addEventListener('submit',async e=>{e.preventDefault();if(!ready){$('#cOk').textContent='Aguarde carregar a nuvem.';return}
 const btn=e.target.querySelector('button');btn.disabled=true;
 const n=Math.max(160,...K.map(k=>+k.code.slice(3)||0))+1,code='CP-'+String(n).padStart(3,'0');
@@ -128,7 +131,7 @@ function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML
 document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
 const ae=document.activeElement;if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
 function salvaL(now){lastLocal=Date.now();clearTimeout(tmr);const c=lcC,v=JSON.parse(JSON.stringify(L));tmr=setTimeout(()=>put(c,{laudo:v}),now?0:700);$('#ficha').textContent=ficha()}
-function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const ro=!!L.assinado;
+function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const ro=!!L.assinado;L.arc=L.arc||arcPor(idade(k.nasc));const A=ARC[L.arc];
 const tooth=t=>{const e=EST[L.dentes[t]||0];return`<button type="button" data-t="${t}" ${ro?'disabled':''} style="${e.c?`background:${e.c};color:#fff;border-color:${e.c}`:''}" title="${t}: ${e.n}">${t}</button>`};
 const seg=(id,ops,val)=>`<div class="seg" id="${id}">${ops.map(o=>`<button type="button" data-v="${o[0]}" aria-pressed="${val==o[0]}" ${ro?'disabled':''}>${o[1]}</button>`).join('')}</div>`;
 $('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h2>
@@ -136,7 +139,7 @@ $('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.se
 <div class="ia"><b>Rascunho da IA (Claude)</b>
 ${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota da IA: '+esc(L.ia.nota):''} Confira tudo antes de assinar.</p>`:'<p class="msg">Ainda sem rascunho. Peça ao Claude "gerar laudos pendentes". A IA recebe só as fotos, a idade e o sexo.</p>'}</div>
 <h3>Odontograma</h3><p class="msg">Toque no dente para mudar o achado.</p>
-<div class="odo" id="odo"><span class="sep">Superior</span>${SUP.map(tooth).join('')}<span class="sep">Inferior</span>${INF.map(tooth).join('')}</div>
+${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" id="odo" style="grid-template-columns:repeat(${A.sup.length},minmax(0,1fr))"><span class="sep">Superior</span>${A.sup.map(tooth).join('')}<span class="sep">Inferior</span>${A.inf.map(tooth).join('')}</div>
 <div class="leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</div>
 <h3>Qualidade das imagens</h3>${seg('sImg',[['boa','Boa'],['regular','Regular'],['refazer','Refazer fotos']],L.img)}
 <h3>Risco</h3>${seg('sRisco',[['baixo','Baixo'],['moderado','Moderado'],['alto','Alto']],L.risco)}
@@ -151,7 +154,7 @@ $('#ficha').textContent=ficha();
 FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
 const redraw=()=>abreLaudo(lcC,true,true);
 document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;L.dentes[t]=((L.dentes[t]||0)+1)%EST.length;if(!L.dentes[t])delete L.dentes[t];salvaL(1);redraw()}));
-[['#sImg','img'],['#sRisco','risco'],['#sOrto','orto']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
+[['#sImg','img'],['#sRisco','risco'],['#sOrto','orto'],['#sArc','arc']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
 [['#lObs','obs'],['#lDir','dir'],['#lDent','dent'],['#lCro','cro']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
 const a=$('#lAss');a&&a.addEventListener('click',()=>{const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
 if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);redraw()});
