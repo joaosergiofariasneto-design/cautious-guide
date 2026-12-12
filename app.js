@@ -149,7 +149,7 @@ ${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" i
 <div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" ${ro?'disabled':''}></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" placeholder="CRO-PE 00000" ${ro?'disabled':''}></div></div>
 <p id="lMsg" class="warn"></p>
 ${ro?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button>`:'<button type="button" id="lAss">Assinar laudo</button>'}
-<h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
+<h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
 $('#ficha').textContent=ficha();
 FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
 const redraw=()=>abreLaudo(lcC,true,true);
@@ -159,7 +159,24 @@ document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',(
 const a=$('#lAss');a&&a.addEventListener('click',()=>{const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
 if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);redraw()});
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{delete L.assinado;salvaL(1);redraw()});
+$('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
+function imprime(){if(!L)return;const k=kid(lcC)||{},A=ARC[L.arc||arcPor(idade(k.nasc))];const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'},im={boa:'Boa',regular:'Regular',refazer:'Refazer fotos'};
+const cel=t=>{const e=EST[L.dentes[t]||0];return`<td style="${e.c?`background:${e.c};color:#fff`:''}">${t}</td>`};const ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
+const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure><img src="${i.src}"><figcaption>${esc(i.alt)}</figcaption></figure>`).join('');
+let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
+pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<header class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></header>
+<table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${idade(k.nasc)} anos</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
+<tr><td colspan="4"><b>Paciente</b> (preencher à mão): ____________________________________________</td></tr></table>
+${fotos?`<div class="pr-f">${fotos}</div>`:''}
+<h2>Odontograma · ${esc(A.n)}</h2><table class="pr-odo"><tr>${A.sup.map(cel).join('')}</tr><tr>${A.inf.map(cel).join('')}</tr></table>
+<p class="pr-leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</p>
+<h2>Achados</h2><ul>${Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`<li><b>${n}:</b> ${t.join(', ')}</li>`).join(''):'<li>Sem achados marcados no odontograma.</li>'}</ul>
+<table class="pr-id"><tr><td><b>Risco</b><br>${nm[L.risco]||'a definir'}</td><td><b>Ortodontia</b><br>${on[L.orto]||'a definir'}</td><td><b>Qualidade das imagens</b><br>${im[L.img]||''}</td></tr></table>
+${L.obs?`<h2>Observações</h2><p>${esc(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir')}</p>
+<div class="pr-ass"><div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
+<p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
+setTimeout(()=>window.print(),300)}
 function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
 return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${idade(k.nasc)} anos · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
