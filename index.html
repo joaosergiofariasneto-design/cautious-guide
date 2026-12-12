@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sorriso Saudável: rotina de triagem</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#141210">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header><div class="w">
+<h1>Rotina de triagem bucal</h1>
+<p class="note">Versão de teste. Use só dados inventados até haver termo de consentimento e contrato de dados. <span id="quem"></span></p>
+<nav id="nav" class="hide">
+<a href="#cadastro">1. Cadastro<small>no PC</small></a>
+<a href="#captura">2. Fotos<small>no celular</small></a>
+<a href="#laudo">3. Laudo<small>dentista</small></a>
+</nav></div></header>
+<main class="w">
+<p id="banner" class="pn warn hide"></p>
+
+<form id="login" class="pn hide">
+<h2>Entrar</h2>
+<p>Use a sua conta Google. Só entram os e-mails liberados da equipe.</p>
+<p id="lgMsg" class="warn"></p>
+<button>Entrar com Google</button>
+</form>
+
+<section id="v-cadastro" class="hide">
+<div class="g2">
+<form class="pn" id="fCad">
+<h2>Cadastrar criança</h2>
+<div class="row">
+<div><label for="cNome">Nome</label><input id="cNome" required></div>
+<div><label for="cSob">Sobrenome</label><input id="cSob" required></div>
+</div>
+<div class="row">
+<div><label for="cNasc">Data de nascimento</label><input id="cNasc" type="date" required></div>
+<div><label for="cSexo">Sexo</label><select id="cSexo"><option>Feminino</option><option>Masculino</option></select></div>
+</div>
+<div class="row">
+<div><label for="cSerie">Série</label><select id="cSerie"><option>1º ano</option><option>2º ano</option><option>3º ano</option><option>4º ano</option><option>5º ano</option><option>6º ano</option><option>7º ano</option><option>8º ano</option><option>9º ano</option></select></div>
+<div><label for="cTurma">Turma</label><input id="cTurma" placeholder="A"></div>
+</div>
+<label for="cEsc">Escola</label><input id="cEsc" required list="escolas">
+<datalist id="escolas"></datalist>
+<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="cTcle" style="width:24px;min-height:24px"> O responsável assinou o termo de consentimento (TCLE)</label>
+<p id="cAviso" class="warn"></p>
+<button>Cadastrar e gerar código</button>
+<p class="msg" id="cOk"></p>
+</form>
+<div class="pn">
+<h2>Crianças cadastradas</h2>
+<input id="busca" placeholder="Buscar por código, nome ou escola" aria-label="Buscar">
+<div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Nome</th><th>Idade</th><th>Série / escola</th><th>Situação</th></tr></thead><tbody id="tLista"></tbody></table></div>
+<p class="msg">O nome fica guardado separado, numa chave. O laudo e a IA recebem só o código CP.</p>
+</div>
+</div>
+</section>
+
+<section id="v-captura" class="hide">
+<div class="pn">
+<h2>Fotos da criança</h2>
+<label for="capBusca">Buscar criança pelo nome</label>
+<input id="capBusca" type="search" placeholder="Digite o nome, a escola ou o código" autocomplete="off">
+<div id="capLista" class="clist"></div>
+<p id="capTroca" class="hide"><button type="button" class="s" id="btnTroca">Trocar de criança</button></p>
+<div id="capBox" class="hide">
+<p id="capQuem" style="font-size:18px;margin:12px 0 4px"></p>
+<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="tcle" style="width:24px;min-height:24px"> O responsável assinou o termo de consentimento (TCLE)</label>
+<p><button type="button" id="btnCam">Abrir câmera e fotografar</button></p>
+<div class="shots" id="shots"></div>
+<p id="capStatus" class="msg"></p>
+<button id="btnEnviar" disabled>Concluir e enviar para laudo</button>
+</div>
+</div>
+</section>
+
+<section id="v-laudo" class="hide">
+<div class="g2">
+<div class="pn">
+<h2>Laudos</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Idade</th><th>Fotos</th><th>Situação</th></tr></thead><tbody id="tLaudo"></tbody></table></div>
+<p class="msg">Nesta tela o dentista vê só o código, sem o nome da criança.</p>
+</div>
+<div class="pn" id="lBox"><p class="msg">Escolha uma criança na lista para abrir as fotos e fazer o laudo.</p></div>
+</div>
+</section>
+</main>
+
+<div id="cam" class="cam hide" role="dialog" aria-modal="true" aria-labelledby="camT">
+<div class="vw">
+<video id="vid" playsinline muted autoplay></video>
+<img id="prev" class="prev hide" alt="Foto capturada">
+<svg id="guia" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+<div class="top"><p id="camN"></p><h2 id="camT"></h2><p id="camP"></p></div>
+<p class="q" id="camQ"></p>
+</div>
+<div class="bar" id="barLive">
+<button type="button" class="s" id="camFecha">Fechar</button>
+<button type="button" class="shut" id="camShot" aria-label="Capturar foto"></button>
+<button type="button" class="s" id="camLuz">Luz</button>
+</div>
+<div class="bar hide" id="barPrev">
+<button type="button" class="s" id="camRefaz">Refazer</button>
+<button type="button" id="camUsa">Usar esta foto</button>
+</div>
+</div>
+<dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
+<footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
+<script type="module" src="app.js"></script>
+</body></html>

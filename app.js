@@ -1,0 +1,163 @@
+import { firebaseConfig } from './config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, updateDoc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+
+const FOTOS=[
+{k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
+{k:'latd',t:'Lateral direita',g:'Capture o lado direito',p:'Dentes fechados. Puxe o afastador do lado direito da criança e mostre do canino ao último molar.',s:'lado'},
+{k:'late',t:'Lateral esquerda',g:'Capture o lado esquerdo',p:'Dentes fechados. Puxe o afastador do lado esquerdo da criança e mostre do canino ao último molar.',s:'lado'},
+{k:'ocs',t:'Oclusal superior',g:'Capture os dentes superiores',p:'Cabeça para trás, boca bem aberta. Mostre a arcada de cima inteira, de um lado ao outro.',s:'arco'},
+{k:'oci',t:'Oclusal inferior',g:'Capture os dentes inferiores',p:'Queixo para baixo, boca bem aberta, língua para trás. Mostre a arcada de baixo inteira.',s:'arcoi'}];
+const GUIA={frente:'<ellipse cx="50" cy="50" rx="40" ry="17" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/><line x1="10" y1="50" x2="90" y2="50" stroke="#fff8" stroke-width=".3"/>',
+lado:'<ellipse cx="50" cy="50" rx="38" ry="18" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/>',
+arco:'<path d="M15 78 C15 20 85 20 85 78" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>',
+arcoi:'<path d="M15 22 C15 80 85 80 85 22" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>'};
+const SUP=['17','16','55','54','53','12','11','21','22','63','64','65','26','27'];
+const INF=['47','46','85','84','83','42','41','31','32','73','74','75','36','37'];
+const EST=[{n:'Sem achado',c:''},{n:'Cárie',c:'#c8371e'},{n:'Mancha/fissura suspeita',c:'#e0a100'},{n:'Restauração',c:'#2f6ea8'},{n:'Ausente',c:'#777'},{n:'Não erupcionado',c:'#b9b2a8'}];
+const DIR={baixo:'Manutenção preventiva: orientação à família, escovação supervisionada e flúor na escola. Nova triagem no próximo ciclo.',moderado:'Programa de acompanhamento: orientação à família, escovação supervisionada e flúor. Agendar avaliação clínica na unidade de saúde.',alto:'Programa intensivo: encaminhar para avaliação e tratamento clínico, orientação à família, escovação supervisionada e flúor.'};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const agora=()=>new Date().toLocaleString('pt-BR');
+function flash(t){const b=$('#banner');b.textContent=t;b.classList.toggle('hide',!t)}
+
+if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Error('sem config')}
+const app=initializeApp(firebaseConfig),auth=getAuth(app);
+const db=initializeFirestore(app,{localCache:persistentLocalCache()});
+let K=[],CH={},ready=false,unsub=[];
+
+function idade(n){if(!n)return'?';const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
+const nFotos=k=>FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).length;
+function sit(k){if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
+const nome=k=>CH[k.code]?CH[k.code].nome+' '+CH[k.code].sob:'(nome na chave)';
+const kid=c=>K.find(k=>k.code==c);
+const put=(c,patch)=>updateDoc(doc(db,'criancas',c),patch).catch(e=>flash('Erro ao salvar: '+e.message));
+const norm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+
+/* login */
+$('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='';const pr=new GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
+try{await signInWithPopup(auth,pr)}catch(err){if(/popup/.test(err.code||''))signInWithRedirect(auth,pr);else $('#lgMsg').textContent='Não entrou: '+(err.code||err.message)}});
+$('#btnSair').addEventListener('click',()=>signOut(auth));
+onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};ready=false;
+const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
+if(!on){['cadastro','captura','laudo'].forEach(x=>$('#v-'+x).classList.add('hide'));return}
+let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
+unsub.push(onSnapshot(collection(db,'criancas'),s=>{K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
+unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
+rota()});
+
+/* rotas */
+function rota(){if(!auth.currentUser)return;const h=(location.hash||'#cadastro').slice(1);const v=['cadastro','captura','laudo'].includes(h)?h:'cadastro';
+['cadastro','captura','laudo'].forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
+document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
+if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo()}
+function refresh(){const v=(location.hash||'#cadastro').slice(1);if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+window.addEventListener('hashchange',rota);
+
+/* cadastro */
+function rCad(){const b=norm($('#busca').value.trim());
+$('#tLista').innerHTML=K.filter(k=>!b||norm(k.code+' '+nome(k)+' '+k.escola).includes(b)).slice().reverse().map(k=>{const[s,c]=sit(k);return`<tr><td class="code">${esc(k.code)}</td><td>${esc(nome(k))}</td><td>${idade(k.nasc)} anos</td><td>${esc(k.serie)} ${esc(k.turma)}<br><span class="msg">${esc(k.escola)}</span></td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||`<tr><td colspan="5" class="msg">${ready?'Nenhuma criança encontrada.':'Carregando da nuvem…'}</td></tr>`;
+$('#escolas').innerHTML=[...new Set(K.map(k=>k.escola))].map(e=>`<option value="${esc(e)}">`).join('')}
+$('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)return;const a=idade(v);$('#cAviso').textContent=(a<7||a>14)?`Atenção: ${a} anos, fora da faixa do programa (7 a 14 anos).`:''});
+$('#fCad').addEventListener('submit',async e=>{e.preventDefault();if(!ready){$('#cOk').textContent='Aguarde carregar a nuvem.';return}
+const btn=e.target.querySelector('button');btn.disabled=true;
+const n=Math.max(160,...K.map(k=>+k.code.slice(3)||0))+1,code='CP-'+String(n).padStart(3,'0');
+try{const ex=await getDoc(doc(db,'criancas',code));if(ex.exists())throw new Error('código já usado, tente de novo');
+await setDoc(doc(db,'chave',code),{code,nome:$('#cNome').value.trim(),sob:$('#cSob').value.trim()});
+await setDoc(doc(db,'criancas',code),{code,nasc:$('#cNasc').value,sexo:$('#cSexo').value,serie:$('#cSerie').value,turma:$('#cTurma').value.trim(),escola:$('#cEsc').value.trim(),tcle:$('#cTcle').checked,fotos:{},q:{},criado:agora(),por:auth.currentUser.email});
+$('#cOk').textContent=`Cadastrado: ${code}. Já aparece no celular.`;['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
+catch(err){$('#cOk').textContent='Não salvou: '+err.message}btn.disabled=false});
+$('#busca').addEventListener('input',rCad);
+
+/* captura */
+let curC='',thumbs={};
+function rCapLista(){const b=norm($('#capBusca').value.trim()),sel=!!kid(curC);
+['#capBusca','#capLista','[for=capBusca]'].forEach(s=>$(s).classList.toggle('hide',sel));$('#capTroca').classList.toggle('hide',!sel);
+if(!sel){$('#capLista').innerHTML=K.filter(k=>!b||norm(nome(k)+' '+k.escola+' '+k.code+' '+k.serie).includes(b)).slice().reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${esc(k.escola)} · ${idade(k.nasc)} anos · ${esc(k.code)}${k.enviado?' · já enviado':nFotos(k)?' · '+nFotos(k)+'/5 fotos':''}</span></button>`).join('')||`<p class="msg">${ready?'Nenhuma criança encontrada. Confira o cadastro no PC.':'Carregando da nuvem…'}</p>`;
+document.querySelectorAll('#capLista button').forEach(x=>x.addEventListener('click',()=>{curC=x.dataset.c;abreCap()}))}
+else desenhaShots()}
+function abreCap(){const cur=kid(curC);rCapLista();$('#capBox').classList.toggle('hide',!cur);if(!cur)return;
+$('#capQuem').innerHTML=`<span class="code">${esc(cur.code)}</span> · ${esc(nome(cur))}, ${idade(cur.nasc)} anos, ${esc(cur.serie)} <span class="msg">(confirme com a criança)</span>`;desenhaShots()}
+async function thumb(c,k){const key=c+'_'+k;if(thumbs[key])return thumbs[key];const s=await getDoc(doc(db,'fotos',key));if(!s.exists())return'';return thumbs[key]=s.data().img}
+function desenhaShots(){const cur=kid(curC);if(!cur)return;$('#tcle').checked=!!cur.tcle;
+$('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':'<span class="msg">sem foto</span>'}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}<button type="button" class="s" data-i="${i}">${o?'Refazer':'Fotografar'}</button></div>`}).join('');
+document.querySelectorAll('#shots button').forEach(b=>b.addEventListener('click',()=>abreCam(+b.dataset.i)));
+FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])thumb(cur.code,f.k).then(u=>{const p=$('#ph-'+f.k);if(p&&u)p.innerHTML=`<img src="${u}" alt="${f.t}">`})});
+const n=nFotos(cur),ruins=FOTOS.filter(f=>cur.q&&cur.q[f.k]&&!cur.q[f.k].ok).length;
+$('#capStatus').textContent=`${n} de 5 fotos na nuvem.`+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'');
+$('#btnEnviar').disabled=!(n==5&&cur.tcle)||!!cur.enviado}
+$('#capBusca').addEventListener('input',rCapLista);
+$('#btnTroca').addEventListener('click',()=>{curC='';$('#capBusca').value='';abreCap();$('#capBusca').focus()});
+$('#tcle').addEventListener('change',()=>put(curC,{tcle:$('#tcle').checked}));
+$('#btnEnviar').addEventListener('click',()=>{$('#btnEnviar').disabled=true;put(curC,{enviado:agora()})});
+$('#btnCam').addEventListener('click',()=>{const cur=kid(curC);if(!cur)return;if(!cur.tcle){$('#capStatus').textContent='Marque primeiro o termo de consentimento.';return}abreCam(Math.max(0,FOTOS.findIndex(f=>!(cur.fotos&&cur.fotos[f.k]))))});
+
+/* câmera ao vivo */
+let stream=null,gi=0,shot=null,luz=false;
+async function abreCam(i){gi=i;$('#cam').classList.remove('hide');document.body.style.overflow='hidden';
+if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('#vid').srcObject=stream}
+catch(e){$('#camQ').textContent='Não consegui abrir a câmera. Permita o acesso à câmera para este site nas configurações do navegador.';return}}
+const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};$('#camLuz').classList.toggle('hide',!cap.torch);
+camStep()}
+function camStep(){const cur=kid(curC),f=FOTOS[gi];shot=null;$('#prev').classList.add('hide');$('#vid').classList.remove('hide');$('#barLive').classList.remove('hide');$('#barPrev').classList.add('hide');
+$('#camN').textContent=`${cur.code} · Foto ${gi+1} de 5`;$('#camT').textContent=f.g;$('#camP').textContent=f.p;$('#guia').innerHTML=GUIA[f.s];$('#camQ').textContent=''}
+function fechaCam(){$('#cam').classList.add('hide');document.body.style.overflow='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;luz=false}desenhaShots()}
+$('#camFecha').addEventListener('click',fechaCam);
+$('#camLuz').addEventListener('click',async()=>{try{luz=!luz;await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:luz}]})}catch(e){}});
+$('#camShot').addEventListener('click',()=>{const v=$('#vid');if(!v.videoWidth)return;const W=1600,sc=Math.min(1,W/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);
+const q=qualidade(c),quando=agora(),cur=kid(curC);
+const fs=Math.round(c.width/45);x.font=`600 ${fs}px sans-serif`;const txt=`${cur.code} · ${quando}`;const tw=x.measureText(txt).width;x.fillStyle='#0009';x.fillRect(c.width-tw-fs*1.2,c.height-fs*1.9,tw+fs*1.2,fs*1.9);x.fillStyle='#fff';x.fillText(txt,c.width-tw-fs*.6,c.height-fs*.6);
+let url=c.toDataURL('image/jpeg',.8);if(url.length>900000)url=c.toDataURL('image/jpeg',.6);
+shot={url,q,quando};$('#prev').src=url;$('#prev').classList.remove('hide');$('#vid').classList.add('hide');$('#barLive').classList.add('hide');$('#barPrev').classList.remove('hide');
+$('#camQ').textContent=q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73'});
+$('#camRefaz').addEventListener('click',camStep);
+$('#camUsa').addEventListener('click',async()=>{if(!shot)return;const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
+try{await setDoc(doc(db,'fotos',c+'_'+f.k),{code:c,k:f.k,img:shot.url,quando:shot.quando,por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
+await updateDoc(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
+$('#camUsa').disabled=false;const prox=FOTOS.findIndex((g,j)=>j>gi&&!(cur.fotos&&cur.fotos[g.k]));if(prox>=0){gi=prox;camStep()}else if(gi<4&&!(cur.fotos&&cur.fotos[FOTOS[gi+1].k])){gi++;camStep()}else{fechaCam();$('#capStatus').textContent='Fotos prontas. Confira e toque em "Concluir e enviar para laudo".'}}
+catch(e){$('#camUsa').disabled=false;$('#camQ').textContent='Não enviou: '+e.message}});
+function qualidade(src){const w=320,h=Math.max(1,Math.round(src.height*w/src.width)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
+const g=new Float32Array(w*h);let m=0;for(let i=0;i<w*h;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];m+=g[i]}m/=w*h;
+let s=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++}const v=s2/n-(s/n)**2;
+if(m<55)return{ok:false,txt:'Foto escura: ligue a luz e repita.'};if(m>235)return{ok:false,txt:'Foto estourada de luz: repita.'};if(v<40)return{ok:false,txt:'Foto pode estar tremida: repita.'};return{ok:true,txt:'Qualidade boa.'}}
+
+/* laudo */
+let lcC='',L=null,tmr=null,lastLocal=0;
+function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML=Ls.map(k=>{const[s,c]=sit(k);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${idade(k.nasc)} anos</td><td>${nFotos(k)}/5</td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||'<tr><td colspan="4" class="msg">Nenhuma criança com fotos enviadas ainda.</td></tr>';
+document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
+const ae=document.activeElement;if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
+function salvaL(now){lastLocal=Date.now();clearTimeout(tmr);const c=lcC,v=JSON.parse(JSON.stringify(L));tmr=setTimeout(()=>put(c,{laudo:v}),now?0:700);$('#ficha').textContent=ficha()}
+function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const ro=!!L.assinado;
+const tooth=t=>{const e=EST[L.dentes[t]||0];return`<button type="button" data-t="${t}" ${ro?'disabled':''} style="${e.c?`background:${e.c};color:#fff;border-color:${e.c}`:''}" title="${t}: ${e.n}">${t}</button>`};
+const seg=(id,ops,val)=>`<div class="seg" id="${id}">${ops.map(o=>`<button type="button" data-v="${o[0]}" aria-pressed="${val==o[0]}" ${ro?'disabled':''}>${o[1]}</button>`).join('')}</div>`;
+$('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h2>
+<div class="big">${FOTOS.map(f=>k.fotos&&k.fotos[f.k]?`<figure style="margin:0"><div id="lf-${f.k}" class="msg">carregando…</div><figcaption class="msg">${f.t}${k.q&&k.q[f.k]&&!k.q[f.k].ok?' · <span class="warn">aviso</span>':''}<br>${esc(k.fotos[f.k].quando||'')}</figcaption></figure>`:'').join('')}</div>
+<div class="ia"><b>Rascunho da IA (Claude)</b>
+${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota da IA: '+esc(L.ia.nota):''} Confira tudo antes de assinar.</p>`:'<p class="msg">Ainda sem rascunho. Peça ao Claude "gerar laudos pendentes". A IA recebe só as fotos, a idade e o sexo.</p>'}</div>
+<h3>Odontograma</h3><p class="msg">Toque no dente para mudar o achado.</p>
+<div class="odo" id="odo"><span class="sep">Superior</span>${SUP.map(tooth).join('')}<span class="sep">Inferior</span>${INF.map(tooth).join('')}</div>
+<div class="leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</div>
+<h3>Qualidade das imagens</h3>${seg('sImg',[['boa','Boa'],['regular','Regular'],['refazer','Refazer fotos']],L.img)}
+<h3>Risco</h3>${seg('sRisco',[['baixo','Baixo'],['moderado','Moderado'],['alto','Alto']],L.risco)}
+<h3>Ortodontia</h3>${seg('sOrto',[['sem','Sem necessidade'],['moderada','Necessidade moderada'],['alta','Necessidade alta']],L.orto)}
+<label for="lObs">Observações</label><textarea id="lObs" rows="4" ${ro?'disabled':''}>${esc(L.obs)}</textarea>
+<label for="lDir">Direcionamento</label><textarea id="lDir" rows="3" ${ro?'disabled':''}>${esc(L.dir)}</textarea>
+<div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" ${ro?'disabled':''}></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" placeholder="CRO-PE 00000" ${ro?'disabled':''}></div></div>
+<p id="lMsg" class="warn"></p>
+${ro?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button>`:'<button type="button" id="lAss">Assinar laudo</button>'}
+<h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
+$('#ficha').textContent=ficha();
+FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
+const redraw=()=>abreLaudo(lcC,true,true);
+document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;L.dentes[t]=((L.dentes[t]||0)+1)%EST.length;if(!L.dentes[t])delete L.dentes[t];salvaL(1);redraw()}));
+[['#sImg','img'],['#sRisco','risco'],['#sOrto','orto']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
+[['#lObs','obs'],['#lDir','dir'],['#lDent','dent'],['#lCro','cro']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
+const a=$('#lAss');a&&a.addEventListener('click',()=>{const f=[];if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
+if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);redraw()});
+const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{delete L.assinado;salvaL(1);redraw()});
+$('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
+function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
+const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
+return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${idade(k.nasc)} anos · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
+$('#dlgX').addEventListener('click',()=>$('#dlg').close());
