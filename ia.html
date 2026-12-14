@@ -34,7 +34,7 @@ $('#caso').innerHTML=ns.length?h:`<p>${esc(code)}: sem visitas anteriores.</p>`;
 return ns.map(n=>{const l=(V[n].v&&V[n].v.laudo)||{};return{visita:n,idade:V[n].v&&V[n].v.idade,risco:l.risco,orto:l.orto,dentes:l.dentes,obs:l.obs,assinado:l.assinado||''}})}
 const SUP=[],INF=[];for(const q of [1,2,5,6])for(let d=1;d<=(q<5?8:5);d++)SUP.push(''+q+d);for(const q of [3,4,7,8])for(let d=1;d<=(q<5?8:5);d++)INF.push(''+q+d);
 async function salvar(code,txt){const j=typeof txt=='string'?JSON.parse(txt):txt;const ok=new Set(SUP.concat(INF)),den={};
-Object.entries(j.dentes||{}).forEach(([d,c])=>{c=+c;if(ok.has(String(d))&&c>=1&&c<=5)den[d]=c});const pick=(v,a,d)=>a.includes(v)?v:d;
+Object.entries(j.dentes||{}).forEach(([d,c])=>{c=+c;if(ok.has(String(d))&&c>=1&&c<=7)den[d]=c});const pick=(v,a,d)=>a.includes(v)?v:d;
 const k=(await getDoc(doc(db,'criancas',code))).data();if(k.laudo&&k.laudo.assinado)throw new Error('laudo já assinado');
 const ar=idade(k.nasc);const L={arc:ar<6?'decidua':ar<=12?'mista':'permanente',dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
 await updateDoc(doc(db,'criancas',code),{laudo:L});return true}

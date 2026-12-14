@@ -18,7 +18,7 @@ decidua:{n:'Dentição decídua',sup:['55','54','53','52','51','61','62','63','6
 mista:{n:'Dentição mista',sup:['17','16','55','54','53','12','11','21','22','63','64','65','26','27'],inf:['47','46','85','84','83','42','41','31','32','73','74','75','36','37']},
 permanente:{n:'Dentição permanente',sup:['18','17','16','15','14','13','12','11','21','22','23','24','25','26','27','28'],inf:['48','47','46','45','44','43','42','41','31','32','33','34','35','36','37','38']}};
 const arcPor=a=>a<6?'decidua':a<=12?'mista':'permanente';
-const EST=[{n:'Sem achado',c:''},{n:'Cárie',c:'#c8371e'},{n:'Mancha/fissura suspeita',c:'#e0a100'},{n:'Restauração',c:'#2f6ea8'},{n:'Ausente',c:'#777'},{n:'Não erupcionado',c:'#b9b2a8'}];
+const EST=[{n:'Sem achado',c:''},{n:'Cárie',c:'#c8371e'},{n:'Mancha/fissura suspeita',c:'#e0a100'},{n:'Restauração',c:'#2f6ea8'},{n:'Ausente',c:'#777'},{n:'Não erupcionado',c:'#b9b2a8'},{n:'Tártaro',c:'#7a4b1e'},{n:'Placa visível',c:'#a08a00'}];
 const DIR={baixo:'Manutenção preventiva: orientação à família, escovação supervisionada e flúor na escola. Nova triagem no próximo ciclo.',moderado:'Programa de acompanhamento: orientação à família, escovação supervisionada e flúor. Agendar avaliação clínica na unidade de saúde.',alto:'Programa intensivo: encaminhar para avaliação e tratamento clínico, orientação à família, escovação supervisionada e flúor.'};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -198,8 +198,8 @@ const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[
 $('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
 document.querySelectorAll('#bBox img').forEach(zoom)}
 let IMP=null;
-$('#impArq').addEventListener('change',async()=>{IMP=null;$('#impIr').disabled=true;try{const j=JSON.parse(await $('#impArq').files[0].text());if(!j.casos||!j.origem)throw new Error('arquivo não reconhecido');IMP=j;
-$('#impInfo').textContent=`${j.origem}: ${j.casos.length} laudos, ${j.casos.reduce((a,c)=>a+Object.keys(c.fotos).length,0)} fotos.`;$('#impIr').disabled=false}catch(e){$('#impInfo').textContent='Arquivo inválido: '+e.message}});
+$('#impArq').addEventListener('change',async()=>{IMP=null;$('#impIr').disabled=true;try{const j=JSON.parse(await $('#impArq').files[0].text());if(!(j.casos||j.atualizar)||!j.origem)throw new Error('arquivo não reconhecido');j.casos=j.casos||[];j.atualizar=j.atualizar||[];IMP=j;
+$('#impInfo').textContent=j.atualizar.length?`${j.origem}: ${j.atualizar.length} laudo(s) revisado(s) para atualizar.`:`${j.origem}: ${j.casos.length} laudos, ${j.casos.reduce((a,c)=>a+Object.keys(c.fotos).length,0)} fotos.`;$('#impIr').disabled=false}catch(e){$('#impInfo').textContent='Arquivo inválido: '+e.message}});
 $('#impIr').addEventListener('click',async()=>{if(!IMP)return;$('#impIr').disabled=true;$('#impArq').disabled=true;let ok=0,pul=0,err=0;const N=IMP.casos.length,O=IMP.origem;
 for(const [i,c] of IMP.casos.entries()){$('#impSt').textContent=`Importando ${i+1} de ${N}…`;try{
  if(kid(c.code)||(await getDoc(doc(db,'criancas',c.code))).exists()){pul++;continue}
@@ -208,6 +208,9 @@ for(const [i,c] of IMP.casos.entries()){$('#impSt').textContent=`Importando ${i+
  for(const [k,img] of Object.entries(c.fotos)){await setDoc(doc(db,'banco',`${c.code}_V1_${k}`),{code:c.code,visita:1,k,img,quando:c.data||'',idade:'',faixa:c.faixa||'',sexo:c.sexo||'',origem:O});fotos[k]={quando:c.data||''}}
  await setDoc(doc(db,'visitas',`${c.code}_V1`),{code:c.code,visita:1,idade:'',faixa:c.faixa||'',sexo:c.sexo||'',enviado:c.data||'',laudo:L,origem:O});
  await setDoc(doc(db,'criancas',c.code),{code:c.code,nasc:'',faixa:c.faixa||'',sexo:c.sexo||'',serie:'',turma:'',escola:'',tcle:false,origem:O,visita:1,fotos,q:{},enviado:c.data||'importado',laudo:L,criado:agora(),por:auth.currentUser.email});ok++}catch(e){err++}}
+let at=0,ass=0;for(const u of IMP.atualizar){try{const k=(await getDoc(doc(db,'criancas',u.code))).data();if(!k){err++;continue}if(k.laudo&&k.laudo.assinado){ass++;continue}
+ const ant=k.laudo||{};await updateDoc(doc(db,'criancas',u.code),{laudo:{...u.laudo,dent:ant.dent||'',cro:ant.cro||'',ia:{quando:agora(),nota:u.nota||('Rascunho revisado: '+IMP.origem)}}});at++}catch(e){err++}}
+if(IMP.atualizar.length){$('#impSt').textContent=`Pronto: ${at} laudo(s) atualizado(s)`+(ass?`, ${ass} já assinado(s) (não mexi)`:'')+(err?`, ${err} com erro`:'')+'.';$('#impArq').disabled=false;return}
 $('#impSt').textContent=`Pronto: ${ok} importados, ${pul} já existiam, ${err} com erro.`;$('#impArq').disabled=false});
 $('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
 const s=await getDocs(query(collection(db,'banco'),where('k','==',bcPos)));const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
