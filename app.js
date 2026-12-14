@@ -165,6 +165,7 @@ nv.disabled=true;try{await guardaVisita(k,L);await updateDoc(doc(db,'criancas',k
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{delete L.assinado;salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
+const secoes=t=>esc(t).replace(/\s*(RESTAURAÇÕES|MANCHAS E LESÕES SUSPEITAS|TÁRTARO E PLACA|GENGIVA|OCLUSÃO|LIMITAÇÕES):/g,'<br><b>$1:</b>');
 function imprime(){if(!L)return;const k=kid(lcC)||{},A=ARC[L.arc||arcPor(idade(k.nasc))];const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'},im={boa:'Boa',regular:'Regular',refazer:'Refazer fotos'};
 const cel=t=>{const e=EST[L.dentes[t]||0];return`<td style="${e.c?`background:${e.c};color:#fff`:''}">${t}</td>`};const ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure><img src="${i.src}"><figcaption>${esc(i.alt)}</figcaption></figure>`).join('');
@@ -177,7 +178,7 @@ ${fotos?`<div class="pr-f">${fotos}</div>`:''}
 <p class="pr-leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</p>
 <h2>Achados</h2><ul>${Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`<li><b>${n}:</b> ${t.join(', ')}</li>`).join(''):'<li>Sem achados marcados no odontograma.</li>'}</ul>
 <table class="pr-id"><tr><td><b>Risco</b><br>${nm[L.risco]||'a definir'}</td><td><b>Ortodontia</b><br>${on[L.orto]||'a definir'}</td><td><b>Qualidade das imagens</b><br>${im[L.img]||''}</td></tr></table>
-${L.obs?`<h2>Observações</h2><p>${esc(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir')}</p>
+${L.obs?`<h2>Observações</h2><p>${secoes(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir').replace(/ (\d\)) /g,'<br>$1 ').replace(/ (Reavaliação)/,'<br>$1')}</p>
 <div class="pr-ass"><div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
 <p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
 setTimeout(()=>window.print(),300)}
