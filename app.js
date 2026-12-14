@@ -197,6 +197,18 @@ const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
 const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[0];return`<th>Visita ${n}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':l.importado?' (COMPASS)':' (não assinado)'}</span></th>`};
 $('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
 document.querySelectorAll('#bBox img').forEach(zoom)}
+let IMP=null;
+$('#impArq').addEventListener('change',async()=>{IMP=null;$('#impIr').disabled=true;try{const j=JSON.parse(await $('#impArq').files[0].text());if(!j.casos||!j.origem)throw new Error('arquivo não reconhecido');IMP=j;
+$('#impInfo').textContent=`${j.origem}: ${j.casos.length} laudos, ${j.casos.reduce((a,c)=>a+Object.keys(c.fotos).length,0)} fotos.`;$('#impIr').disabled=false}catch(e){$('#impInfo').textContent='Arquivo inválido: '+e.message}});
+$('#impIr').addEventListener('click',async()=>{if(!IMP)return;$('#impIr').disabled=true;$('#impArq').disabled=true;let ok=0,pul=0,err=0;const N=IMP.casos.length,O=IMP.origem;
+for(const [i,c] of IMP.casos.entries()){$('#impSt').textContent=`Importando ${i+1} de ${N}…`;try{
+ if(kid(c.code)||(await getDoc(doc(db,'criancas',c.code))).exists()){pul++;continue}
+ const L={arc:c.arc,dentes:c.dentes||{},img:['boa','regular','refazer'].includes(c.img)?c.img:'regular',risco:c.risco||'',orto:c.orto||'',obs:[...(c.extras||[]),c.obs].filter(Boolean).join('. '),dir:c.dir||'',dent:'',cro:'',importado:O,ia:{quando:c.data||'sem data',nota:`Importado do ${O}.`+(c.aviso?' '+c.aviso:'')}};
+ const fotos={};
+ for(const [k,img] of Object.entries(c.fotos)){await setDoc(doc(db,'banco',`${c.code}_V1_${k}`),{code:c.code,visita:1,k,img,quando:c.data||'',idade:'',faixa:c.faixa||'',sexo:c.sexo||'',origem:O});fotos[k]={quando:c.data||''}}
+ await setDoc(doc(db,'visitas',`${c.code}_V1`),{code:c.code,visita:1,idade:'',faixa:c.faixa||'',sexo:c.sexo||'',enviado:c.data||'',laudo:L,origem:O});
+ await setDoc(doc(db,'criancas',c.code),{code:c.code,nasc:'',faixa:c.faixa||'',sexo:c.sexo||'',serie:'',turma:'',escola:'',tcle:false,origem:O,visita:1,fotos,q:{},enviado:c.data||'importado',laudo:L,criado:agora(),por:auth.currentUser.email});ok++}catch(e){err++}}
+$('#impSt').textContent=`Pronto: ${ok} importados, ${pul} já existiam, ${err} com erro.`;$('#impArq').disabled=false});
 $('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
 const s=await getDocs(query(collection(db,'banco'),where('k','==',bcPos)));const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
 $('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margin:0"><img src="${x.img}" alt="${esc(x.code)} visita ${x.visita}"><figcaption class="msg">${esc(x.code)} · visita ${x.visita} · ${esc(fx(x))}</figcaption></figure>`).join('')}</div>`:'<p class="msg">Nenhuma foto nesta posição.</p>';

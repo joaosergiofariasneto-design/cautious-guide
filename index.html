@@ -99,6 +99,14 @@
 <div class="pn" id="bBox"><p class="msg">Escolha um código na lista.</p></div>
 </div>
 <div class="pn" style="margin-top:16px">
+<h2>Trazer laudos antigos para o banco</h2>
+<p class="msg">Para laudos de outros sistemas (ex.: relatório COMPASS). Escolha o arquivo de importação preparado pelo Claude e clique em Importar. Só entram códigos, fotos e laudos, nunca nomes. Códigos que já existem são pulados.</p>
+<input type="file" id="impArq" accept=".json,application/json">
+<p id="impInfo" class="msg"></p>
+<button type="button" id="impIr" disabled>Importar para o banco</button>
+<p id="impSt" class="msg"></p>
+</div>
+<div class="pn" style="margin-top:16px">
 <h2>Comparar a mesma posição entre pacientes</h2>
 <label for="bPos">Posição da foto</label><select id="bPos"></select>
 <div id="bGal" style="margin-top:10px"></div>
@@ -126,5 +134,5 @@
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body></html>
