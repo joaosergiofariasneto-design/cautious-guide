@@ -107,7 +107,7 @@ const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():
 camStep()}
 function camStep(){const cur=kid(curC),f=FOTOS[gi];shot=null;$('#prev').classList.add('hide');$('#vid').classList.remove('hide');$('#barLive').classList.remove('hide');$('#barPrev').classList.add('hide');
 $('#camN').textContent=`${cur.code} · Foto ${gi+1} de 5`;$('#camT').textContent=f.g;$('#camP').textContent=f.p;$('#guia').innerHTML=GUIA[f.s];$('#camQ').textContent=''}
-function fechaCam(){$('#cam').classList.add('hide');document.body.style.overflow='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;luz=false}desenhaShots()}
+function fechaCam(){clearTimeout(autoT);$('#cam').classList.add('hide');document.body.style.overflow='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;luz=false}desenhaShots()}
 $('#camFecha').addEventListener('click',fechaCam);
 $('#camLuz').addEventListener('click',async()=>{try{luz=!luz;await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:luz}]})}catch(e){}});
 $('#camShot').addEventListener('click',()=>{const v=$('#vid');if(!v.videoWidth)return;const W=1600,sc=Math.min(1,W/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);
@@ -115,9 +115,11 @@ const q=qualidade(c),quando=agora(),cur=kid(curC);
 const fs=Math.round(c.width/45);x.font=`600 ${fs}px sans-serif`;const txt=`${cur.code} · ${quando}`;const tw=x.measureText(txt).width;x.fillStyle='#0009';x.fillRect(c.width-tw-fs*1.2,c.height-fs*1.9,tw+fs*1.2,fs*1.9);x.fillStyle='#fff';x.fillText(txt,c.width-tw-fs*.6,c.height-fs*.6);
 let url=c.toDataURL('image/jpeg',.8);if(url.length>900000)url=c.toDataURL('image/jpeg',.6);
 shot={url,q,quando};$('#prev').src=url;$('#prev').classList.remove('hide');$('#vid').classList.add('hide');$('#barLive').classList.add('hide');$('#barPrev').classList.remove('hide');
-$('#camQ').textContent=q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73'});
-$('#camRefaz').addEventListener('click',camStep);
-$('#camUsa').addEventListener('click',async()=>{if(!shot)return;const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
+$('#camQ').textContent=q.ok?q.txt+' Passando para a próxima…':q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73';
+clearTimeout(autoT);if(q.ok){const sh=shot;autoT=setTimeout(()=>{if(shot===sh)$('#camUsa').click()},1300)}});
+let autoT=0;
+$('#camRefaz').addEventListener('click',()=>{clearTimeout(autoT);camStep()});
+$('#camUsa').addEventListener('click',async()=>{if(!shot)return;clearTimeout(autoT);const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
 try{const vn=cur.visita||1;await setDoc(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
 await updateDoc(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
 $('#camUsa').disabled=false;const prox=FOTOS.findIndex((g,j)=>j>gi&&!(cur.fotos&&cur.fotos[g.k]));if(prox>=0){gi=prox;camStep()}else if(gi<4&&!(cur.fotos&&cur.fotos[FOTOS[gi+1].k])){gi++;camStep()}else{fechaCam();$('#capStatus').textContent='Fotos prontas. Confira e toque em "Concluir e enviar para laudo".'}}
