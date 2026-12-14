@@ -29,7 +29,7 @@ if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Err
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache()});
 let K=[],CH={},ready=false,unsub=[],EU=null,EQ=[];
-const VIEWS=['cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['laudo','banco'],fotografo:['captura']};
+const VIEWS=['cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['cadastro','captura','laudo','banco']};
 const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
 const croTxt=u=>u&&u.cro?`CRO-${(u.uf||'PE').toUpperCase()} ${u.cro}`:'';
 const euNome=()=>EU?EU.nome:auth.currentUser.email;
@@ -56,7 +56,7 @@ async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
 catch(e){EU=null}
 if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail ainda não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.');return}
-$('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista',fotografo:'fotógrafo'}[EU.perfil]||EU.perfil)+')';
+$('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista'}[EU.perfil]||EU.perfil)+')';
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
 unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
@@ -244,7 +244,7 @@ $('#dlgX').addEventListener('click',()=>$('#dlg').close());
 
 /* equipe */
 let eAssUrl='';
-function rEquipe(){if(!pode('equipe'))return;const nm={admin:'Administrador',dentista:'Dentista',fotografo:'Fotógrafo'};
+function rEquipe(){if(!pode('equipe'))return;const nm={admin:'Administrador',dentista:'Dentista'};
 $('#tEq').innerHTML=EQ.slice().sort((a,b)=>(a.nome||'').localeCompare(b.nome||'')).map(u=>`<tr><td>${esc(u.nome)}<br><span class="msg">${esc(u.email)}</span></td><td>${nm[u.perfil]||esc(u.perfil)}</td><td>${esc(croTxt(u)||'-')}</td><td><span class="tag ${u.ativo===false?'t0':'t2'}">${u.ativo===false?'Inativo':'Ativo'}</span></td><td><button type="button" class="s" data-ed="${esc(u.email)}">Editar</button> ${u.email==auth.currentUser.email.toLowerCase()?'':`<button type="button" class="s" data-at="${esc(u.email)}">${u.ativo===false?'Ativar':'Desativar'}</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="msg">Ninguém cadastrado.</td></tr>';
 document.querySelectorAll('#tEq [data-ed]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.ed);if(!u)return;$('#eNome').value=u.nome||'';$('#eEmail').value=u.email;$('#eEmail').disabled=true;$('#ePerfil').value=u.perfil;$('#eCro').value=u.cro||'';$('#eUf').value=u.uf||'PE';eAssUrl=u.assinatura||'';$('#eAssV').innerHTML=eAssUrl?`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`:'';$('#eMsg').textContent='';$('#eNome').focus()}));
 document.querySelectorAll('#tEq [data-at]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.at);if(u)updateDoc(doc(db,'usuarios',u.email),{ativo:u.ativo===false}).catch(e=>flash('Erro: '+e.message))}))}
