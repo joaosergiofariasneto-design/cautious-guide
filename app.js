@@ -30,9 +30,11 @@ const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache()});
 let K=[],CH={},ready=false,unsub=[];
 
+const ida=k=>k.nasc?idade(k.nasc)+' anos':(k.faixa||'idade ?');
+const fx=x=>x.faixa||(x.idade!==''&&x.idade!=null&&x.idade!=='?'?x.idade+' anos':'');
 function idade(n){if(!n)return'?';const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
 const nFotos=k=>FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).length;
-function sit(k){if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
+function sit(k){if(k.origem&&k.laudo&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
 const nome=k=>CH[k.code]?CH[k.code].nome+' '+CH[k.code].sob:'(nome na chave)';
 const kid=c=>K.find(k=>k.code==c);
 const put=(c,patch)=>updateDoc(doc(db,'criancas',c),patch).catch(e=>flash('Erro ao salvar: '+e.message));
@@ -60,7 +62,7 @@ window.addEventListener('hashchange',rota);
 
 /* cadastro */
 function rCad(){const b=norm($('#busca').value.trim());
-$('#tLista').innerHTML=K.filter(k=>!b||norm(k.code+' '+nome(k)+' '+k.escola).includes(b)).slice().reverse().map(k=>{const[s,c]=sit(k);return`<tr><td class="code">${esc(k.code)}</td><td>${esc(nome(k))}</td><td>${idade(k.nasc)} anos</td><td>${esc(k.serie)} ${esc(k.turma)}<br><span class="msg">${esc(k.escola)}</span></td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||`<tr><td colspan="5" class="msg">${ready?'Nenhuma criança encontrada.':'Carregando da nuvem…'}</td></tr>`;
+$('#tLista').innerHTML=K.filter(k=>!b||norm(k.code+' '+nome(k)+' '+k.escola).includes(b)).slice().reverse().map(k=>{const[s,c]=sit(k);return`<tr><td class="code">${esc(k.code)}</td><td>${esc(nome(k))}</td><td>${esc(ida(k))}</td><td>${esc(k.serie)} ${esc(k.turma)}<br><span class="msg">${esc(k.escola)}</span></td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||`<tr><td colspan="5" class="msg">${ready?'Nenhuma criança encontrada.':'Carregando da nuvem…'}</td></tr>`;
 $('#escolas').innerHTML=[...new Set(K.map(k=>k.escola))].map(e=>`<option value="${esc(e)}">`).join('')}
 $('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)return;const a=idade(v);$('#cAviso').textContent=(a<0||a>110)?'Confira a data de nascimento.':''});
 $('#fCad').addEventListener('submit',async e=>{e.preventDefault();if(!ready){$('#cOk').textContent='Aguarde carregar a nuvem.';return}
@@ -77,7 +79,7 @@ $('#busca').addEventListener('input',rCad);
 let curC='',thumbs={};
 function rCapLista(){const b=norm($('#capBusca').value.trim()),sel=!!kid(curC);
 ['#capBusca','#capLista','[for=capBusca]'].forEach(s=>$(s).classList.toggle('hide',sel));$('#capTroca').classList.toggle('hide',!sel);
-if(!sel){$('#capLista').innerHTML=K.filter(k=>!b||norm(nome(k)+' '+k.escola+' '+k.code+' '+k.serie).includes(b)).slice().reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${esc(k.escola)} · ${idade(k.nasc)} anos · ${esc(k.code)}${k.enviado?' · já enviado':nFotos(k)?' · '+nFotos(k)+'/5 fotos':''}</span></button>`).join('')||`<p class="msg">${ready?'Nenhuma criança encontrada. Confira o cadastro no PC.':'Carregando da nuvem…'}</p>`;
+if(!sel){$('#capLista').innerHTML=K.filter(k=>!b||norm(nome(k)+' '+k.escola+' '+k.code+' '+k.serie).includes(b)).slice().reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${esc(k.escola)} · ${esc(ida(k))} · ${esc(k.code)}${k.enviado?' · já enviado':nFotos(k)?' · '+nFotos(k)+'/5 fotos':''}</span></button>`).join('')||`<p class="msg">${ready?'Nenhuma criança encontrada. Confira o cadastro no PC.':'Carregando da nuvem…'}</p>`;
 document.querySelectorAll('#capLista button').forEach(x=>x.addEventListener('click',()=>{curC=x.dataset.c;abreCap()}))}
 else desenhaShots()}
 function abreCap(){const cur=kid(curC);rCapLista();$('#capBox').classList.toggle('hide',!cur);if(!cur)return;
@@ -127,14 +129,14 @@ if(m<55)return{ok:false,txt:'Foto escura: ligue a luz e repita.'};if(m>235)retur
 
 /* laudo */
 let lcC='',L=null,tmr=null,lastLocal=0;
-function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML=Ls.map(k=>{const[s,c]=sit(k);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${idade(k.nasc)} anos</td><td>${nFotos(k)}/5</td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||'<tr><td colspan="4" class="msg">Nenhuma criança com fotos enviadas ainda.</td></tr>';
+function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML=Ls.map(k=>{const[s,c]=sit(k);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${nFotos(k)}/5</td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||'<tr><td colspan="4" class="msg">Nenhuma criança com fotos enviadas ainda.</td></tr>';
 document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
 const ae=document.activeElement;if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
 function salvaL(now){lastLocal=Date.now();clearTimeout(tmr);const c=lcC,v=JSON.parse(JSON.stringify(L));tmr=setTimeout(()=>put(c,{laudo:v}),now?0:700);$('#ficha').textContent=ficha()}
 function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const ro=!!L.assinado;L.arc=L.arc||arcPor(idade(k.nasc));const A=ARC[L.arc];
 const tooth=t=>{const e=EST[L.dentes[t]||0];return`<button type="button" data-t="${t}" ${ro?'disabled':''} style="${e.c?`background:${e.c};color:#fff;border-color:${e.c}`:''}" title="${t}: ${e.n}">${t}</button>`};
 const seg=(id,ops,val)=>`<div class="seg" id="${id}">${ops.map(o=>`<button type="button" data-v="${o[0]}" aria-pressed="${val==o[0]}" ${ro?'disabled':''}>${o[1]}</button>`).join('')}</div>`;
-$('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${idade(k.nasc)} anos</h2>
+$('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${esc(ida(k))}</h2>
 <div class="big">${FOTOS.map(f=>k.fotos&&k.fotos[f.k]?`<figure style="margin:0"><div id="lf-${f.k}" class="msg">carregando…</div><figcaption class="msg">${f.t}${k.q&&k.q[f.k]&&!k.q[f.k].ok?' · <span class="warn">aviso</span>':''}<br>${esc(k.fotos[f.k].quando||'')}</figcaption></figure>`:'').join('')}</div>
 <div class="ia"><b>Rascunho da IA (Claude)</b>
 ${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota da IA: '+esc(L.ia.nota):''} Confira tudo antes de assinar.</p>`:'<p class="msg">Ainda sem rascunho. Peça ao Claude "gerar laudos pendentes". A IA recebe só as fotos, a idade e o sexo.</p>'}</div>
@@ -168,7 +170,7 @@ const cel=t=>{const e=EST[L.dentes[t]||0];return`<td style="${e.c?`background:${
 const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure><img src="${i.src}"><figcaption>${esc(i.alt)}</figcaption></figure>`).join('');
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
 pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<div class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></div>
-<table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${idade(k.nasc)} anos</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
+<table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${esc(ida(k))}</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
 <tr><td colspan="4"><b>Paciente</b> (preencher à mão): ____________________________________________</td></tr></table>
 ${fotos?`<div class="pr-f">${fotos}</div>`:''}
 <h2>Odontograma · ${esc(A.n)}</h2><table class="pr-odo"><tr>${A.sup.map(cel).join('')}</tr><tr>${A.inf.map(cel).join('')}</tr></table>
@@ -182,7 +184,7 @@ setTimeout(()=>window.print(),300)}
 function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',laudo:JSON.parse(JSON.stringify(lv))}).catch(e=>flash('Erro ao guardar a visita: '+e.message))}
 /* banco de imagens */
 let bcC='',bcPos='';
-function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${idade(k.nasc)} anos</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
+function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
 document.querySelectorAll('#tBanco tr.pick').forEach(r=>{const go=()=>abreBanco(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
 $('#bPos').innerHTML='<option value="">Escolha a posição da foto</option>'+FOTOS.map(f=>`<option value="${f.k}" ${bcPos==f.k?'selected':''}>${f.t}</option>`).join('')}
 const zoom=im=>im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()});
@@ -192,14 +194,14 @@ const V={};fs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).f[x
 if(k&&k.laudo&&V[k.visita||1])V[k.visita||1].atual=k.laudo;
 const ns=Object.keys(V).map(Number).sort((a,b)=>a-b);if(!ns.length){$('#bBox').innerHTML='<p class="msg">Sem fotos guardadas para este código.</p>';return}
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
-const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[0];return`<th>Visita ${n}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v?' · '+x.v.idade+' anos':''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':' (não assinado)'}</span></th>`};
+const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[0];return`<th>Visita ${n}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':l.importado?' (COMPASS)':' (não assinado)'}</span></th>`};
 $('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
 document.querySelectorAll('#bBox img').forEach(zoom)}
 $('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
 const s=await getDocs(query(collection(db,'banco'),where('k','==',bcPos)));const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
-$('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margin:0"><img src="${x.img}" alt="${esc(x.code)} visita ${x.visita}"><figcaption class="msg">${esc(x.code)} · visita ${x.visita} · ${x.idade} anos</figcaption></figure>`).join('')}</div>`:'<p class="msg">Nenhuma foto nesta posição.</p>';
+$('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margin:0"><img src="${x.img}" alt="${esc(x.code)} visita ${x.visita}"><figcaption class="msg">${esc(x.code)} · visita ${x.visita} · ${esc(fx(x))}</figcaption></figure>`).join('')}</div>`:'<p class="msg">Nenhuma foto nesta posição.</p>';
 document.querySelectorAll('#bGal img').forEach(zoom)});
 function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
-return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${idade(k.nasc)} anos · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
+return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${esc(ida(k))} · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
 $('#dlgX').addEventListener('click',()=>$('#dlg').close());

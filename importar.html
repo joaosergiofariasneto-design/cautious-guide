@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Importar laudos antigos</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;margin:16px;max-width:760px;color:#111}h1{font-size:24px;margin:4px 0 8px}
+button,input{font:inherit}button{padding:12px 18px;margin:6px 0;border-radius:8px;border:1px solid #333;background:#111;color:#fff;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}.msg{color:#555}#log{white-space:pre-wrap;font:14px monospace;background:#f4f4f4;padding:10px;border-radius:6px;max-height:320px;overflow:auto}
+.bar{height:14px;background:#eee;border-radius:7px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#2f6ea8}</style></head><body>
+<h1>Importar laudos antigos para o banco</h1>
+<p class="msg">Uso interno. Escolha o arquivo de importação (.json) enviado pelo Claude e clique em Importar. Só entram códigos, fotos e laudos, nunca nomes. Códigos que já existem no app são pulados.</p>
+<p><button id="entrar" hidden>Entrar com Google</button></p>
+<p id="st">Carregando…</p>
+<div id="box" hidden>
+<p><input type="file" id="arq" accept=".json,application/json"></p>
+<p id="info" class="msg"></p>
+<button id="ir" disabled>Importar</button>
+<div class="bar"><i id="pb"></i></div>
+<div id="log"></div>
+</div>
+<script type="module">
+import { firebaseConfig } from './config.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.querySelector(s);let D=null;
+const log=t=>{$('#log').textContent+=t+'\n';$('#log').scrollTop=1e9};
+$('#entrar').onclick=()=>signInWithPopup(auth,new GoogleAuthProvider());
+onAuthStateChanged(auth,u=>{$('#entrar').hidden=!!u;$('#box').hidden=!u;$('#st').textContent=u?'Conectado: '+u.email:'Entre com a conta liberada.'});
+$('#arq').onchange=async()=>{D=null;$('#ir').disabled=true;try{const j=JSON.parse(await $('#arq').files[0].text());if(!j.casos||!j.origem)throw new Error('arquivo não reconhecido');D=j;
+$('#info').textContent=`${j.origem}: ${j.casos.length} laudos, ${j.casos.reduce((a,c)=>a+Object.keys(c.fotos).length,0)} fotos.`;$('#ir').disabled=false}catch(e){$('#info').textContent='Arquivo inválido: '+e.message}};
+$('#ir').onclick=async()=>{if(!D)return;$('#ir').disabled=true;$('#arq').disabled=true;let ok=0,pul=0,err=0;const N=D.casos.length;
+for(const [i,c] of D.casos.entries()){try{
+ if((await getDoc(doc(db,'criancas',c.code))).exists()){pul++;log(c.code+': já existe, pulado');continue}
+ const obs=[...(c.extras||[]),c.obs].filter(Boolean).join('. ');
+ const L={arc:c.arc,dentes:c.dentes||{},img:['boa','regular','refazer'].includes(c.img)?c.img:'regular',risco:c.risco||'',orto:c.orto||'',obs,dir:c.dir||'',dent:'',cro:'',importado:D.origem,
+  ia:{quando:c.data||'sem data',nota:`Importado do ${D.origem}.`+(c.aviso?' '+c.aviso:'')}};
+ const fotos={};
+ for(const [k,img] of Object.entries(c.fotos)){await setDoc(doc(db,'banco',`${c.code}_V1_${k}`),{code:c.code,visita:1,k,img,quando:c.data||'',idade:'',faixa:c.faixa||'',sexo:c.sexo||'',origem:D.origem});fotos[k]={quando:c.data||''}}
+ await setDoc(doc(db,'visitas',`${c.code}_V1`),{code:c.code,visita:1,idade:'',faixa:c.faixa||'',sexo:c.sexo||'',enviado:c.data||'',laudo:L,origem:D.origem});
+ await setDoc(doc(db,'criancas',c.code),{code:c.code,nasc:'',faixa:c.faixa||'',sexo:c.sexo||'',serie:'',turma:'',escola:'',tcle:false,origem:D.origem,visita:1,fotos,q:{},enviado:c.data||'importado',laudo:L,criado:new Date().toLocaleString('pt-BR'),por:auth.currentUser.email});
+ ok++;log(c.code+': ok ('+Object.keys(fotos).length+' fotos)')}catch(e){err++;log(c.code+': ERRO '+e.message)}
+ $('#pb').style.width=Math.round((i+1)/N*100)+'%'}
+$('#st').textContent=`Pronto: ${ok} importados, ${pul} pulados, ${err} com erro.`;log('Fim.')};
+</script></body></html>
