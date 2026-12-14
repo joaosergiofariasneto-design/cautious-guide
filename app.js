@@ -28,13 +28,17 @@ function flash(t){const b=$('#banner');b.textContent=t;b.classList.toggle('hide'
 if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Error('sem config')}
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache()});
-let K=[],CH={},ready=false,unsub=[];
+let K=[],CH={},ready=false,unsub=[],EU=null,EQ=[];
+const VIEWS=['cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['laudo','banco'],fotografo:['captura']};
+const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
+const croTxt=u=>u&&u.cro?`CRO-${(u.uf||'PE').toUpperCase()} ${u.cro}`:'';
+const euNome=()=>EU?EU.nome:auth.currentUser.email;
 
 const ida=k=>k.nasc?idade(k.nasc)+' anos':(k.faixa||'idade ?');
 const fx=x=>x.faixa||(x.idade!==''&&x.idade!=null&&x.idade!=='?'?x.idade+' anos':'');
 function idade(n){if(!n)return'?';const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
 const nFotos=k=>FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).length;
-function sit(k){if(k.origem&&k.laudo&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
+function sit(k){if(k.origem&&k.laudo&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.resp)return['Em revisão: '+k.laudo.resp.nome,'t1'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
 const nome=k=>CH[k.code]?CH[k.code].nome+' '+CH[k.code].sob:'(nome na chave)';
 const kid=c=>K.find(k=>k.code==c);
 const put=(c,patch)=>updateDoc(doc(db,'criancas',c),patch).catch(e=>flash('Erro ao salvar: '+e.message));
@@ -46,18 +50,26 @@ try{await signInWithPopup(auth,pr)}catch(err){if(/popup/.test(err.code||''))sign
 $('#btnSair').addEventListener('click',()=>signOut(auth));
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
-if(!on){['cadastro','captura','laudo','banco'].forEach(x=>$('#v-'+x).classList.add('hide'));return}
+if(!on){EU=null;VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
+iniciaSessao(u)});
+async function iniciaSessao(u){const em=u.email.toLowerCase();
+try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
+catch(e){EU=null}
+if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail ainda não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.');return}
+$('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista',fotografo:'fotógrafo'}[EU.perfil]||EU.perfil)+')';
+document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
+unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
 unsub.push(onSnapshot(collection(db,'criancas'),s=>{K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
-rota()});
+rota()}
 
 /* rotas */
-function rota(){if(!auth.currentUser)return;const h=(location.hash||'#cadastro').slice(1);const v=['cadastro','captura','laudo','banco'].includes(h)?h:'cadastro';
-['cadastro','captura','laudo','banco'].forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
+function rota(){if(!auth.currentUser||!EU)return;const h=(location.hash||'').slice(1);const v=pode(h)?h:(PERM[EU.perfil]||['captura'])[0];
+VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
-if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco()}
-function refresh(){const v=(location.hash||'#cadastro').slice(1);if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='equipe')rEquipe()}
+function refresh(){if(!EU)return;const v=(location.hash||'#cadastro').slice(1);if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
 
 /* cadastro */
@@ -135,7 +147,7 @@ function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML
 document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
 const ae=document.activeElement;if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
 function salvaL(now){lastLocal=Date.now();clearTimeout(tmr);const c=lcC,v=JSON.parse(JSON.stringify(L));tmr=setTimeout(()=>put(c,{laudo:v}),now?0:700);$('#ficha').textContent=ficha()}
-function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const ro=!!L.assinado;L.arc=L.arc||arcPor(idade(k.nasc));const A=ARC[L.arc];
+function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const me=auth.currentUser.email.toLowerCase(),meu=L.resp&&L.resp.email==me,ro=!!L.assinado||!meu,ehDent=!!EU.cro;L.arc=L.arc||arcPor(idade(k.nasc));const A=ARC[L.arc];
 const tooth=t=>{const e=EST[L.dentes[t]||0];return`<button type="button" data-t="${t}" ${ro?'disabled':''} style="${e.c?`background:${e.c};color:#fff;border-color:${e.c}`:''}" title="${t}: ${e.n}">${t}</button>`};
 const seg=(id,ops,val)=>`<div class="seg" id="${id}">${ops.map(o=>`<button type="button" data-v="${o[0]}" aria-pressed="${val==o[0]}" ${ro?'disabled':''}>${o[1]}</button>`).join('')}</div>`;
 $('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${esc(ida(k))}</h2>
@@ -150,21 +162,27 @@ ${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" i
 <h3>Ortodontia</h3>${seg('sOrto',[['sem','Sem necessidade'],['moderada','Necessidade moderada'],['alta','Necessidade alta']],L.orto)}
 <label for="lObs">Observações</label><textarea id="lObs" rows="4" ${ro?'disabled':''}>${esc(L.obs)}</textarea>
 <label for="lDir">Direcionamento</label><textarea id="lDir" rows="3" ${ro?'disabled':''}>${esc(L.dir)}</textarea>
-<div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" ${ro?'disabled':''}></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" placeholder="CRO-PE 00000" ${ro?'disabled':''}></div></div>
+<div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" disabled></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" disabled></div></div>
+${!L.assinado&&!L.resp?`<p class="pn" style="margin:12px 0"><b>Ninguém está com este caso.</b> Pegue o caso para revisar e assinar. Assim outro dentista não lauda o mesmo paciente.<br><button type="button" id="lPega">Pegar este caso</button></p>`:''}
+${!L.assinado&&L.resp&&!meu?`<p class="pn warn" style="margin:12px 0">Em revisão por <b>${esc(L.resp.nome)}</b> desde ${esc(L.resp.quando)}. <button type="button" class="s" id="lPega">Assumir o caso</button></p>`:''}
 <p id="lMsg" class="warn"></p>
-${ro?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button> <button type="button" class="s" id="lNova">Nova visita (próximo ciclo)</button>`:'<button type="button" id="lAss">Assinar laudo</button>'}
+${L.assinado?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button> <button type="button" class="s" id="lNova">Nova visita (próximo ciclo)</button>`:meu?(ehDent?`<button type="button" id="lAss">Assinar como ${esc(EU.nome)} · ${esc(croTxt(EU))}</button> <button type="button" class="s" id="lSolta">Devolver para a fila</button>`:`<p class="warn">Seu cadastro não tem CRO, então você não pode assinar. Peça ao administrador para completar na aba Equipe.</p><button type="button" class="s" id="lSolta">Devolver para a fila</button>`):''}
+${(L.hist||[]).length?`<h3>Histórico</h3><ul class="msg">${L.hist.map(x=>`<li>${esc(x.quando)}: ${esc(x.a)} por ${esc(x.por)}</li>`).join('')}</ul>`:''}
 <h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
 $('#ficha').textContent=ficha();
 FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
 const redraw=()=>abreLaudo(lcC,true,true);
 document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;L.dentes[t]=((L.dentes[t]||0)+1)%EST.length;if(!L.dentes[t])delete L.dentes[t];salvaL(1);redraw()}));
 [['#sImg','img'],['#sRisco','risco'],['#sOrto','orto'],['#sArc','arc']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
-[['#lObs','obs'],['#lDir','dir'],['#lDent','dent'],['#lCro','cro']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
-const a=$('#lAss');a&&a.addEventListener('click',()=>{const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
-if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=auth.currentUser.email;salvaL(1);guardaVisita(k,L);redraw()});
+[['#lObs','obs'],['#lDir','dir']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
+const hist=t=>{L.hist=(L.hist||[]).concat({a:t,por:euNome(),email:me,quando:agora()})};
+const pg=$('#lPega');pg&&pg.addEventListener('click',()=>{const outro=L.resp&&L.resp.email!=me;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist(outro?'assumiu o caso':'pegou o caso');salvaL(1);redraw()});
+const so=$('#lSolta');so&&so.addEventListener('click',()=>{delete L.resp;hist('devolveu para a fila');salvaL(1);redraw()});
+const a=$('#lAss');a&&a.addEventListener('click',()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
+if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=me;hist('assinou');salvaL(1);guardaVisita(k,L);redraw()});
 const nv=$('#lNova');nv&&nv.addEventListener('click',async()=>{if(nv.dataset.ok!=='1'){nv.dataset.ok='1';nv.textContent='Confirmar nova visita';$('#lMsg').textContent=`Isto guarda a visita ${k.visita||1} no banco de imagens e libera o ${k.code} para novas fotos no celular. Clique de novo para confirmar.`;return}
 nv.disabled=true;try{await guardaVisita(k,L);await updateDoc(doc(db,'criancas',k.code),{visita:(k.visita||1)+1,fotos:{},q:{},enviado:deleteField(),laudo:deleteField()});FOTOS.forEach(f=>delete thumbs[k.code+'_'+f.k]);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1}.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+e.message}});
-const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{delete L.assinado;salvaL(1);redraw()});
+const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist('reabriu para corrigir');salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
 const secoes=t=>esc(t).replace(/\s*(RESTAURAÇÕES|MANCHAS E LESÕES SUSPEITAS|TÁRTARO E PLACA|GENGIVA|OCLUSÃO|LIMITAÇÕES):/g,'<br><b>$1:</b>');
@@ -181,7 +199,7 @@ ${fotos?`<div class="pr-f">${fotos}</div>`:''}
 <h2>Achados</h2><ul>${Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`<li><b>${n}:</b> ${t.join(', ')}</li>`).join(''):'<li>Sem achados marcados no odontograma.</li>'}</ul>
 <table class="pr-id"><tr><td><b>Risco</b><br>${nm[L.risco]||'a definir'}</td><td><b>Ortodontia</b><br>${on[L.orto]||'a definir'}</td><td><b>Qualidade das imagens</b><br>${im[L.img]||''}</td></tr></table>
 ${L.obs?`<h2>Observações</h2><p>${secoes(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir').replace(/ (\d\)) /g,'<br>$1 ').replace(/ (Reavaliação)/,'<br>$1')}</p>
-<div class="pr-ass"><div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
+<div class="pr-ass">${(()=>{const u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);return u&&u.assinatura?`<img src="${u.assinatura}" alt="Assinatura" style="max-height:60px;display:block;margin:0 auto -6px">`:''})()}<div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
 <p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
 const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
 function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',laudo:JSON.parse(JSON.stringify(lv))}).catch(e=>flash('Erro ao guardar a visita: '+e.message))}
@@ -223,3 +241,17 @@ function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.den
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
 return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,`${k.sexo||''} · ${esc(ida(k))} · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,'',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
 $('#dlgX').addEventListener('click',()=>$('#dlg').close());
+
+/* equipe */
+let eAssUrl='';
+function rEquipe(){if(!pode('equipe'))return;const nm={admin:'Administrador',dentista:'Dentista',fotografo:'Fotógrafo'};
+$('#tEq').innerHTML=EQ.slice().sort((a,b)=>(a.nome||'').localeCompare(b.nome||'')).map(u=>`<tr><td>${esc(u.nome)}<br><span class="msg">${esc(u.email)}</span></td><td>${nm[u.perfil]||esc(u.perfil)}</td><td>${esc(croTxt(u)||'-')}</td><td><span class="tag ${u.ativo===false?'t0':'t2'}">${u.ativo===false?'Inativo':'Ativo'}</span></td><td><button type="button" class="s" data-ed="${esc(u.email)}">Editar</button> ${u.email==auth.currentUser.email.toLowerCase()?'':`<button type="button" class="s" data-at="${esc(u.email)}">${u.ativo===false?'Ativar':'Desativar'}</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="msg">Ninguém cadastrado.</td></tr>';
+document.querySelectorAll('#tEq [data-ed]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.ed);if(!u)return;$('#eNome').value=u.nome||'';$('#eEmail').value=u.email;$('#eEmail').disabled=true;$('#ePerfil').value=u.perfil;$('#eCro').value=u.cro||'';$('#eUf').value=u.uf||'PE';eAssUrl=u.assinatura||'';$('#eAssV').innerHTML=eAssUrl?`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`:'';$('#eMsg').textContent='';$('#eNome').focus()}));
+document.querySelectorAll('#tEq [data-at]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.at);if(u)updateDoc(doc(db,'usuarios',u.email),{ativo:u.ativo===false}).catch(e=>flash('Erro: '+e.message))}))}
+function limpaEq(){$('#fEq').reset();$('#eEmail').disabled=false;eAssUrl='';$('#eAssV').innerHTML='';$('#eMsg').textContent=''}
+$('#eLimpa').addEventListener('click',limpaEq);
+$('#eAss').addEventListener('change',()=>{const f=$('#eAss').files[0];if(!f)return;const im=new Image();im.onload=()=>{const W=500,sc=Math.min(1,W/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);eAssUrl=c.toDataURL('image/jpeg',.85);$('#eAssV').innerHTML=`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`;URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f)});
+$('#fEq').addEventListener('submit',async e=>{e.preventDefault();const em=$('#eEmail').value.trim().toLowerCase(),p=$('#ePerfil').value,cro=$('#eCro').value.replace(/\D/g,'');
+if(p=='dentista'&&cro.length<3){$('#eMsg').textContent='Dentista precisa do número do CRO.';return}
+const old=EQ.find(x=>x.email==em)||{};const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
+try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';flash('Salvo: '+u.nome)}catch(err){$('#eMsg').textContent='Não salvou: '+err.message}});

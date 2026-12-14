@@ -17,6 +17,7 @@
 <a href="#captura">2. Fotos<small>no celular</small></a>
 <a href="#laudo">3. Laudo<small>dentista</small></a>
 <a href="#banco">4. Banco<small>comparar</small></a>
+<a href="#equipe">5. Equipe<small>administrador</small></a>
 </nav></div></header>
 <main class="w">
 <p id="banner" class="pn warn hide"></p>
@@ -112,6 +113,27 @@
 <div id="bGal" style="margin-top:10px"></div>
 </div>
 </section>
+<section id="v-equipe" class="hide">
+<div class="g2">
+<form class="pn" id="fEq">
+<h2>Cadastrar pessoa da equipe</h2>
+<p class="msg">Só entra no app quem está cadastrado aqui e ativo. Cada um entra com a própria conta Google.</p>
+<label for="eNome">Nome completo</label><input id="eNome" required>
+<label for="eEmail">E-mail Google</label><input id="eEmail" type="email" required placeholder="nome@gmail.com">
+<label for="ePerfil">Perfil</label><select id="ePerfil"><option value="dentista">Dentista (revisa e assina laudos)</option><option value="fotografo">Fotógrafo (só tira fotos no celular)</option><option value="admin">Administrador (tudo, inclusive esta aba)</option></select>
+<div class="row"><div><label for="eCro">Número do CRO</label><input id="eCro" inputmode="numeric" placeholder="00000"></div><div><label for="eUf">UF do CRO</label><input id="eUf" maxlength="2" value="PE"></div></div>
+<label for="eAss">Imagem da assinatura (opcional, foto da assinatura em papel branco)</label><input type="file" id="eAss" accept="image/*">
+<div id="eAssV"></div>
+<p id="eMsg" class="warn"></p>
+<button>Salvar</button> <button type="button" class="s" id="eLimpa">Limpar</button>
+</form>
+<div class="pn">
+<h2>Equipe</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Perfil</th><th>CRO</th><th>Situação</th><th></th></tr></thead><tbody id="tEq"></tbody></table></div>
+<p class="msg">Dentista precisa de CRO para assinar. O laudo impresso sai com o nome, o CRO e a assinatura de quem assinou.</p>
+</div>
+</div>
+</section>
 </main>
 
 <div id="cam" class="cam hide" role="dialog" aria-modal="true" aria-labelledby="camT">
@@ -134,5 +156,5 @@
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body></html>
