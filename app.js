@@ -172,7 +172,7 @@ const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure>
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
 pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<div class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></div>
 <table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${esc(ida(k))}</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
-<tr><td colspan="4"><b>Paciente</b> (preencher à mão): ____________________________________________</td></tr></table>
+<tr><td colspan="2"><b>Paciente</b><br>${esc(CH[k.code]?nome(k):'____________________________')}</td><td><b>Nascimento</b><br>${esc(k.nasc?k.nasc.split('-').reverse().join('/'):(k.faixa||''))}</td><td><b>Escola · série/turma</b><br>${esc([k.escola,[k.serie,k.turma].filter(Boolean).join(' ')].filter(Boolean).join(' · '))}</td></tr></table>
 ${fotos?`<div class="pr-f">${fotos}</div>`:''}
 <h2>Odontograma · ${esc(A.n)}</h2><table class="pr-odo"><tr>${A.sup.map(cel).join('')}</tr><tr>${A.inf.map(cel).join('')}</tr></table>
 <p class="pr-leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</p>
@@ -181,7 +181,7 @@ ${fotos?`<div class="pr-f">${fotos}</div>`:''}
 ${L.obs?`<h2>Observações</h2><p>${secoes(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir').replace(/ (\d\)) /g,'<br>$1 ').replace(/ (Reavaliação)/,'<br>$1')}</p>
 <div class="pr-ass"><div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
 <p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
-setTimeout(()=>window.print(),300)}
+const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
 function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',laudo:JSON.parse(JSON.stringify(lv))}).catch(e=>flash('Erro ao guardar a visita: '+e.message))}
 /* banco de imagens */
 let bcC='',bcPos='';
