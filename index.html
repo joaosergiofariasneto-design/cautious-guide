@@ -49,6 +49,7 @@
 <datalist id="escolas"></datalist>
 <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="cTcle" style="width:24px;min-height:24px"> O responsável assinou o termo de consentimento (TCLE)</label>
 <p id="cAviso" class="warn"></p>
+<div id="cRet" class="pn hide" style="margin:10px 0" aria-live="polite"></div>
 <button>Cadastrar e gerar código</button>
 <p class="msg" id="cOk"></p>
 </form>
@@ -56,6 +57,7 @@
 <h2>Crianças cadastradas</h2>
 <input id="busca" placeholder="Buscar por código, nome ou escola" aria-label="Buscar">
 <div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Nome</th><th>Idade</th><th>Série / escola</th><th>Situação</th></tr></thead><tbody id="tLista"></tbody></table></div>
+<p class="msg">Paciente voltou? Digite nome, sobrenome e nascimento no cadastro, ou toque na linha dele aqui, para registrar a nova visita (retorno ou reavaliação da prevenção).</p>
 <p class="msg">O nome fica guardado separado, numa chave. O laudo e a IA recebem só o código CP.</p>
 </div>
 </div>
@@ -156,5 +158,5 @@
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body></html>
