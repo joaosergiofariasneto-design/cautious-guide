@@ -1,4 +1,5 @@
 import { firebaseConfig } from './config.js';
+import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
@@ -231,24 +232,16 @@ nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisi
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist('reabriu para corrigir');salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
-const secoes=t=>esc(t).replace(/\s*(COMPARAÇÃO COM A VISITA ANTERIOR|RESTAURAÇÕES|MANCHAS E LESÕES SUSPEITAS|TÁRTARO E PLACA|GENGIVA|OCLUSÃO|LIMITAÇÕES):/g,'<br><b>$1:</b>');
-function imprime(){if(!L)return;const k=kid(lcC)||{},A=ARC[L.arc||arcPor(idade(k.nasc))];const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'},im={boa:'Boa',regular:'Regular',refazer:'Refazer fotos'};
-const cel=t=>{const e=EST[L.dentes[t]||0];return`<td style="${e.c?`background:${e.c};color:#fff`:''}">${t}</td>`};const ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
-const fotos=[...document.querySelectorAll('#lBox img[data-z]')].map(i=>`<figure><img src="${i.src}"><figcaption>${esc(i.alt)}</figcaption></figure>`).join('');
+async function imprime(){if(!L)return;const k=kid(lcC)||{},p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
-pa.innerHTML=`${L.assinado?'':'<p class="pr-rasc">RASCUNHO · laudo ainda não assinado</p>'}<div class="pr-h"><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></div>
-<table class="pr-id"><tr><td><b>Código</b><br>${esc(k.code)}</td><td><b>Sexo</b><br>${esc(k.sexo)}</td><td><b>Idade</b><br>${esc(ida(k))}</td><td><b>Fotos</b><br>${esc(Object.values(k.fotos||{})[0]?.quando||'')}</td></tr>
-<tr><td colspan="4"><b>Visita</b><br>${esc(visTxt(k))}${k.anterior?' · visita anterior em '+esc(k.anterior):''}</td></tr>
-<tr><td colspan="2"><b>Paciente</b><br>${esc(CH[k.code]?nome(k):'____________________________')}</td><td><b>Nascimento</b><br>${esc(k.nasc?k.nasc.split('-').reverse().join('/'):(k.faixa||''))}</td><td><b>Escola · série/turma</b><br>${esc([k.escola,[k.serie,k.turma].filter(Boolean).join(' ')].filter(Boolean).join(' · '))}</td></tr></table>
-${fotos?`<div class="pr-f">${fotos}</div>`:''}
-<h2>Odontograma · ${esc(A.n)}</h2><table class="pr-odo"><tr>${A.sup.map(cel).join('')}</tr><tr>${A.inf.map(cel).join('')}</tr></table>
-<p class="pr-leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</p>
-<h2>Achados</h2><ul>${Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`<li><b>${n}:</b> ${t.join(', ')}</li>`).join(''):'<li>Sem achados marcados no odontograma.</li>'}</ul>
-<table class="pr-id"><tr><td><b>Risco</b><br>${nm[L.risco]||'a definir'}</td><td><b>Ortodontia</b><br>${on[L.orto]||'a definir'}</td><td><b>Qualidade das imagens</b><br>${im[L.img]||''}</td></tr></table>
-${(k.visita||1)>1?(()=>{const p=prevDe(k),pl=(p&&p.laudo)||{},d=p?difs(pl.dentes,L.dentes):[];return`<h2>Comparação com a visita anterior</h2><p>Evolução do quadro: <b>${EVOL[L.evol]||'a definir'}</b>. Risco na visita ${k.visita-1}${k.anterior?' ('+esc(k.anterior)+')':''}: ${RNM[pl.risco]||'sem laudo'}; agora: ${RNM[L.risco]||'a definir'}.</p>${p?(d.length?`<ul>${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p>Odontograma igual ao da visita anterior.</p>'):''}`})():''}
-${L.obs?`<h2>Observações</h2><p>${secoes(L.obs)}</p>`:''}<h2>Direcionamento</h2><p>${esc(L.dir||'a definir').replace(/ (\d\)) /g,'<br>$1 ').replace(/ (Reavaliação)/,'<br>$1')}</p>
-<div class="pr-ass">${(()=>{const u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);return u&&u.assinatura?`<img src="${u.assinatura}" alt="Assinatura" style="max-height:60px;display:block;margin:0 auto -6px">`:''})()}<div class="pr-lin"></div><p><b>${esc(L.dent||'Cirurgião-dentista')}</b> · ${esc(L.cro||'CRO')}</p><p>${L.assinado?'Assinado no sistema em '+esc(L.assinado):'Não assinado'}</p></div>
-<p class="pr-rod">Rascunho inicial feito por IA e revisado pelo cirurgião-dentista. Triagem a partir de imagens, não substitui o exame clínico. CFO 278/2025.</p>`;
+pa.innerHTML=montaLaudo({est:EST,arc:ARC[L.arc||arcPor(idade(k.nasc))],dentes:L.dentes,obs:L.obs,dir:L.dir,
+code:k.code,sexo:k.sexo,idade:k.nasc||k.faixa?ida(k):'Não informada',visita:visTxt(k),fotosEm:String(Object.values(k.fotos||{})[0]?.quando||'').split(',')[0],
+paciente:CH[k.code]?nome(k):'',nasc:k.nasc?k.nasc.split('-').reverse().join('/'):(k.faixa||''),escola:[k.escola,[k.serie,k.turma].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
+riscoK:L.risco,risco:RNM[L.risco]||'a definir',orto:{sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'}[L.orto]||'a definir',img:{boa:'Boa',regular:'Regular',refazer:'Refazer fotos'}[L.img]||'',
+fotos:[...document.querySelectorAll('#lBox img[data-z]')].map(i=>({src:i.src,t:i.alt})),
+comp:(k.visita||1)>1?{evol:EVOL[L.evol]||'a definir',data:k.anterior,antes:RNM[pl.risco]||'sem laudo',difs:p?difs(pl.dentes,L.dentes):null}:null,
+assinado:L.assinado,assinatura:u&&u.assinatura,dent:L.dent,cro:L.cro});
+const uma=await ajustaPagina(pa);$('#cpMsg').textContent=uma?'':'Este laudo tem texto demais para uma página e vai sair em mais de uma. Para caber, encurte as observações.';
 const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
 function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
 /* banco de imagens */
