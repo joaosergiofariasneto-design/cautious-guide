@@ -1,8 +1,8 @@
 import { firebaseConfig } from './config.js';
 import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const FOTOS=[
 {k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
@@ -28,8 +28,8 @@ function flash(t){const b=$('#banner');b.textContent=t;b.classList.toggle('hide'
 
 if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Error('sem config')}
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
-const db=initializeFirestore(app,{localCache:persistentLocalCache()});
-let K=[],CH={},ready=false,unsub=[],EU=null,EQ=[];
+const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+let K=[],PEND=new Set(),CH={},ready=false,unsub=[],EU=null,EQ=[];
 const VIEWS=['cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['cadastro','captura','laudo','banco']};
 const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
 const croTxt=u=>u&&u.cro?`CRO-${(u.uf||'PE').toUpperCase()} ${u.cro}`:'';
@@ -37,9 +37,13 @@ const euNome=()=>EU?EU.nome:auth.currentUser.email;
 
 const ida=k=>k.nasc?idade(k.nasc)+' anos':(k.faixa||'idade ?');
 const fx=x=>x.faixa||(x.idade!==''&&x.idade!=null&&x.idade!=='?'?x.idade+' anos':'');
-function idade(n){if(!n)return'?';const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
+function idade(n,ref){if(!n)return'?';const h=ref||new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
+/* idade em número para escolher a dentição; sem nascimento, usa o começo da faixa (ex.: 6 a 8 anos) */
+const idN=k=>k.nasc?idade(k.nasc):parseInt(String(k.faixa||'').match(/\d+/)||8,10);
+const semRede=e=>!navigator.onLine||(e&&(e.code=='unavailable'||/offline/i.test(e.message||'')));
+const erroTxt=e=>semRede(e)?'sem internet. Tente de novo quando o sinal voltar.':e.message;
 const nFotos=k=>FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).length;
-function sit(k){if(k.origem&&k.laudo&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.resp)return['Em revisão: '+k.laudo.resp.nome,'t1'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
+function sit(k){if(k.laudo&&k.laudo.importado&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.resp)return['Em revisão: '+k.laudo.resp.nome,'t1'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
 const nome=k=>CH[k.code]?CH[k.code].nome+' '+CH[k.code].sob:'(nome na chave)';
 const kid=c=>K.find(k=>k.code==c);
 const put=(c,patch)=>updateDoc(doc(db,'criancas',c),patch).catch(e=>flash('Erro ao salvar: '+e.message));
@@ -55,30 +59,33 @@ const tempo=n=>n==null?'data desconhecida':n<1?'hoje':n<60?n+' dia(s) atrás':Ma
 const visTxt=k=>`Visita ${k.visita||1} · ${TIPO[k.tipoVisita||'primeira']||k.tipoVisita}`;
 const EVOL={melhora:'Melhora',estavel:'Estável',piora:'Piora'},RNM={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
 const PREV={};
-async function carregaPrev(code,n){const key=code+'_V'+n;if(PREV[key]!==undefined)return;PREV[key]=0;try{const s=await getDoc(doc(db,'visitas',key));PREV[key]=s.exists()?s.data():null}catch(e){PREV[key]=null}if(lcC==code&&L)abreLaudo(code,true,true)}
+async function carregaPrev(code,n){const key=code+'_V'+n;if(PREV[key]!==undefined)return;PREV[key]=0;try{const s=await getDoc(doc(db,'visitas',key));PREV[key]=s.exists()?s.data():null}catch(e){PREV[key]=null;setTimeout(()=>delete PREV[key],5000)}if(lcC==code&&L)abreLaudo(code,true,true)}
 function difs(a,b){const o=[];new Set([...Object.keys(a||{}),...Object.keys(b||{})]).forEach(t=>{const x=+((a||{})[t]||0),y=+((b||{})[t]||0);if(x==y)return;o.push(y==0?`${t}: ${EST[x].n} na visita anterior, agora sem achado`:x==0?`${t}: achado novo (${EST[y].n})`:`${t}: ${EST[x].n} → ${EST[y].n}`)});return o.sort()}
 const prevDe=k=>(k.visita||1)>1?PREV[k.code+'_V'+((k.visita||1)-1)]:undefined;
 const nomeK=k=>CH[k.code]?norm(CH[k.code].nome+' '+CH[k.code].sob).replace(/\s+/g,' ').trim():'';
 
 /* login */
 $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='';const pr=new GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
-try{await signInWithPopup(auth,pr)}catch(err){if(/popup/.test(err.code||''))signInWithRedirect(auth,pr);else $('#lgMsg').textContent='Não entrou: '+(err.code||err.message)}});
+try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').textContent=/popup-closed|cancelled-popup/.test(c)?'A janela do Google foi fechada antes de terminar. Toque em Entrar de novo.':/popup-blocked/.test(c)?'O navegador bloqueou a janela do Google. Permita pop-ups para este site e toque em Entrar de novo.':semRede(err)||/network/.test(c)?'Sem internet. Tente de novo quando o sinal voltar.':'Não entrou: '+(c||err.message)}});
 $('#btnSair').addEventListener('click',()=>signOut(auth));
-onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};ready=false;
+onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();avisaPend();ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
 if(!on){EU=null;VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
-catch(e){EU=null}
+catch(e){EU=null;if(semRede(e)){$('#nav').classList.add('hide');flash('Sem internet para conferir o seu acesso. Quando o sinal voltar, recarregue a página.');return}}
 if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail ainda não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.');return}
 $('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista'}[EU.perfil]||EU.perfil)+')';
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
 unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
-unsub.push(onSnapshot(collection(db,'criancas'),s=>{K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
+unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
 rota()}
+
+/* o que foi salvo neste aparelho e ainda não chegou à nuvem */
+function avisaPend(){const n=PEND.size;$('#pend').classList.toggle('hide',!n);$('#pend').textContent=n?`${n} cadastro(s) com fotos ou dados guardados só neste aparelho, esperando internet. O envio é automático: deixe esta página aberta e não limpe os dados do navegador.`:''}
 
 /* rotas */
 function rota(){if(!auth.currentUser||!EU)return;const h=(location.hash||'').slice(1);const v=pode(h)?h:(PERM[EU.perfil]||['captura'])[0];
@@ -98,22 +105,21 @@ if(retC)mostraRet()}
 let retC='',retExato=false,forcaNovo=false;
 function bloqueio(k){const n=k.visita||1;if(!k.enviado&&!nFotos(k))return'aberta';
 if(!k.enviado)return`A visita ${n} tem fotos em andamento. Termine as fotos e toque em "Concluir e enviar para laudo" antes de abrir outra visita.`;
-if(!(k.laudo&&(k.laudo.assinado||k.origem)))return`O laudo da visita ${n} ainda não foi assinado. Assine na aba 3 (Laudo) antes de abrir a nova visita.`;return''}
-function mostraRet(){const b=$('#cRet'),k=kid(retC);if(!k){retC='';b.classList.add('hide');b.innerHTML='';return}
-const n=k.visita||1,d=ultData(k),dd=dias(d),t=tipoPor(dd),err=bloqueio(k),m=Math.round(PRAZO_RETORNO/30);b.classList.remove('hide');
+if(!(k.laudo&&(k.laudo.assinado||k.laudo.importado)))return`O laudo da visita ${n} ainda não foi assinado. Assine na aba 3 (Laudo) antes de abrir a nova visita.`;return''}
+function mostraRet(){const b=$('#cRet'),k=kid(retC),esc0=$('#rTipo')&&b.dataset.c==retC?$('#rTipo').value:'';b.dataset.c=retC;if(!k){retC='';b.classList.add('hide');b.innerHTML='';return}
+const n=k.visita||1,d=ultData(k),dd=dias(d),t=tipoPor(dd),err=bloqueio(k),m=Math.round(PRAZO_RETORNO/30),sel=esc0||t;b.classList.remove('hide');
 b.innerHTML=`<b>${retExato?'Este paciente já está cadastrado':'Paciente selecionado'}: <span class="code">${esc(k.code)}</span></b> · ${esc(nome(k))}, ${esc(ida(k))}<br><span class="msg">${esc(visTxt(k))} · última em ${d?d.toLocaleDateString('pt-BR'):'?'} (${tempo(dd)})</span>
-${err=='aberta'?`<p class="msg">A visita ${n} ainda não tem fotos. Ele já aparece no celular, não precisa cadastrar de novo.</p>`:err?`<p class="warn">${esc(err)}</p>`:`<label for="rTipo">Nova visita ${n+1}</label><select id="rTipo"><option value="retorno" ${t=='retorno'?'selected':''}>Retorno</option><option value="reavaliacao" ${t=='reavaliacao'?'selected':''}>Reavaliação da prevenção</option></select>
+${err=='aberta'?`<p class="msg">A visita ${n} ainda não tem fotos. Ele já aparece no celular, não precisa cadastrar de novo.</p>`:err?`<p class="warn">${esc(err)}</p>`:`<label for="rTipo">Nova visita ${n+1}</label><select id="rTipo"><option value="retorno" ${sel=='retorno'?'selected':''}>Retorno</option><option value="reavaliacao" ${sel=='reavaliacao'?'selected':''}>Reavaliação da prevenção</option></select>
 <p class="msg">Pela data: ${dd==null?'sem data da última visita':dd<PRAZO_RETORNO?`menos de ${m} meses desde a última visita, então é retorno`:`${m} meses ou mais desde a última visita, então é reavaliação da prevenção`}. Pode trocar se precisar.</p>
 <button type="button" id="rOk">Registrar visita ${n+1} para ${esc(k.code)}</button> `}<button type="button" class="s" id="rX">${retExato?'É outra pessoa: cadastrar novo':'Fechar'}</button><p class="msg" id="rMsg"></p>`;
 $('#rX').addEventListener('click',()=>{if(retExato){forcaNovo=true;$('#cOk').textContent='Ok, pode cadastrar como paciente novo.'}retC='';mostraRet()});
 const ok=$('#rOk');ok&&ok.addEventListener('click',async()=>{ok.disabled=true;const tipo=$('#rTipo').value,ex={};
 if(retExato&&$('#cEsc').value.trim()){Object.assign(ex,{escola:$('#cEsc').value.trim(),serie:$('#cSerie').value,turma:$('#cTurma').value.trim()});if($('#cTcle').checked)ex.tcle=true}
 try{const v=await novaVisita(k,tipo,ex);$('#cOk').textContent=`${k.code}: visita ${v} registrada como ${TIPO[tipo]}. Já aparece no celular para as fotos.`;retC='';mostraRet();['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
-catch(e){ok.disabled=false;$('#rMsg').textContent='Não salvou: '+e.message}})}
-async function novaVisita(k,tipo,ex={}){const n=k.visita||1,d=ultData(k),dd=dias(d);
+catch(e){ok.disabled=false;$('#rMsg').textContent='Não salvou: '+erroTxt(e)}})}
+async function novaVisita(k,tipo,ex={}){if(!navigator.onLine)throw new Error('sem internet. Tente de novo quando o sinal voltar.');const n=k.visita||1,d=ultData(k),dd=dias(d);
 await guardaVisita(k,k.laudo||{});
-await updateDoc(doc(db,'criancas',k.code),{visita:n+1,fotos:{},q:{},enviado:deleteField(),laudo:deleteField(),tipoVisita:tipo,anterior:d?d.toLocaleDateString('pt-BR'):'',diasDesde:dd,aberta:agora(),...ex});
-FOTOS.forEach(f=>delete thumbs[k.code+'_'+f.k]);return n+1}
+await updateDoc(doc(db,'criancas',k.code),{visita:n+1,fotos:{},q:{},enviado:deleteField(),laudo:deleteField(),tipoVisita:tipo,anterior:d?d.toLocaleDateString('pt-BR'):'',diasDesde:dd,aberta:agora(),...ex});return n+1}
 function confereRet(){const nm=norm($('#cNome').value+' '+$('#cSob').value).replace(/\s+/g,' ').trim(),nasc=$('#cNasc').value;
 if(!$('#cNome').value.trim()||!$('#cSob').value.trim()){if(retExato){retC='';mostraRet()}$('#cAviso').textContent='';return}
 const mesmo=K.filter(k=>nomeK(k)==nm),ex=nasc&&mesmo.find(k=>k.nasc==nasc);
@@ -124,40 +130,47 @@ $('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)retur
 $('#fCad').addEventListener('submit',async e=>{e.preventDefault();if(!ready){$('#cOk').textContent='Aguarde carregar a nuvem.';return}
 if(retExato&&retC&&!forcaNovo){$('#cOk').textContent=`Este paciente já está cadastrado como ${retC}. Use "Registrar visita" no quadro acima.`;return}
 const btn=e.target.querySelector('button');btn.disabled=true;
-const n=Math.max(160,...K.map(k=>+k.code.slice(3)||0))+1,code='CP-'+String(n).padStart(3,'0');
-try{const ex=await getDoc(doc(db,'criancas',code));if(ex.exists())throw new Error('código já usado, tente de novo');
-await setDoc(doc(db,'chave',code),{code,nome:$('#cNome').value.trim(),sob:$('#cSob').value.trim()});
-await setDoc(doc(db,'criancas',code),{code,nasc:$('#cNasc').value,sexo:$('#cSexo').value,serie:$('#cSerie').value,turma:$('#cTurma').value.trim(),escola:$('#cEsc').value.trim(),tcle:$('#cTcle').checked,fotos:{},q:{},criado:agora(),por:auth.currentUser.email});
+let n=Math.max(160,...K.map(k=>+k.code.slice(3)||0))+1,code='';
+const pes={nome:$('#cNome').value.trim(),sob:$('#cSob').value.trim()},dad={nasc:$('#cNasc').value,sexo:$('#cSexo').value,serie:$('#cSerie').value,turma:$('#cTurma').value.trim(),escola:$('#cEsc').value.trim(),tcle:$('#cTcle').checked,fotos:{},q:{},criado:agora(),por:auth.currentUser.email};
+try{if(!navigator.onLine)throw new Error('offline');
+/* reserva o código e grava nome e ficha de uma vez: dois PCs nunca ficam com o mesmo código */
+await runTransaction(db,async t=>{let c=n;for(;;c++){code='CP-'+String(c).padStart(3,'0');if(!(await t.get(doc(db,'criancas',code))).exists()&&!(await t.get(doc(db,'chave',code))).exists())break}
+t.set(doc(db,'chave',code),{code,...pes});t.set(doc(db,'criancas',code),{code,...dad})});
 forcaNovo=false;$('#cOk').textContent=`Cadastrado: ${code}. Já aparece no celular.`;['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
-catch(err){$('#cOk').textContent='Não salvou: '+err.message}btn.disabled=false});
+catch(err){$('#cOk').textContent='Não salvou: '+erroTxt(err)}btn.disabled=false});
 $('#busca').addEventListener('input',rCad);
 
 /* captura */
 let curC='',thumbs={};
 function rCapLista(){const b=norm($('#capBusca').value.trim()),sel=!!kid(curC);
 ['#capBusca','#capLista','[for=capBusca]'].forEach(s=>$(s).classList.toggle('hide',sel));$('#capTroca').classList.toggle('hide',!sel);
-if(!sel){$('#capLista').innerHTML=K.filter(k=>!b||norm(nome(k)+' '+k.escola+' '+k.code+' '+k.serie).includes(b)).slice().reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${esc(k.escola)} · ${esc(ida(k))} · ${esc(k.code)}${(k.visita||1)>1?' · '+esc(visTxt(k)):''}${k.enviado?' · já enviado':nFotos(k)?' · '+nFotos(k)+'/5 fotos':''}</span></button>`).join('')||`<p class="msg">${ready?'Nenhuma criança encontrada. Confira o cadastro no PC.':'Carregando da nuvem…'}</p>`;
+if(!sel){$('#capLista').innerHTML=K.filter(k=>!b||norm(nome(k)+' '+k.escola+' '+k.code+' '+k.serie).includes(b)).slice().reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${esc(k.escola)} · ${esc(ida(k))} · ${esc(k.code)}${(k.visita||1)>1?' · '+esc(visTxt(k)):''}${PEND.has(k.code)?' · esperando internet':''}${k.enviado?' · já enviado':nFotos(k)?' · '+nFotos(k)+'/5 fotos':''}</span></button>`).join('')||`<p class="msg">${ready?'Nenhuma criança encontrada. Confira o cadastro no PC.':'Carregando da nuvem…'}</p>`;
 document.querySelectorAll('#capLista button').forEach(x=>x.addEventListener('click',()=>{curC=x.dataset.c;abreCap()}))}
 else desenhaShots()}
 function abreCap(){const cur=kid(curC);rCapLista();$('#capBox').classList.toggle('hide',!cur);if(!cur)return;
-$('#capQuem').innerHTML=`<span class="code">${esc(cur.code)}</span> · ${esc(nome(cur))}, ${idade(cur.nasc)} anos, ${esc(cur.serie)}${(cur.visita||1)>1?` · <b>${esc(visTxt(cur))}</b>`:''} <span class="msg">(confirme com a criança)</span>`;desenhaShots()}
-async function thumb(c,k){const key=c+'_'+k;if(thumbs[key])return thumbs[key];const vn=(kid(c)||{}).visita||1;let s=await getDoc(doc(db,'banco',`${c}_V${vn}_${k}`));if(!s.exists())s=await getDoc(doc(db,'fotos',key));if(!s.exists())return'';return thumbs[key]=s.data().img}
-function desenhaShots(){const cur=kid(curC);if(!cur)return;$('#tcle').checked=!!cur.tcle;
-$('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':'<span class="msg">sem foto</span>'}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}<button type="button" class="s" data-i="${i}">${o?'Refazer':'Fotografar'}</button></div>`}).join('');
+$('#capQuem').innerHTML=`<span class="code">${esc(cur.code)}</span> · ${esc(nome(cur))}, ${esc(ida(cur))}, ${esc(cur.serie)}${(cur.visita||1)>1?` · <b>${esc(visTxt(cur))}</b>`:''} <span class="msg">(confirme com a criança)</span>`;desenhaShots()}
+/* a chave leva a visita e a hora da foto: foto refeita ou de outra visita nunca aparece no lugar da atual */
+const thKey=(c,k)=>{const cr=kid(c)||{};return[c,'V'+(cr.visita||1),k,((cr.fotos||{})[k]||{}).quando||''].join('_')};
+async function thumb(c,k){const key=thKey(c,k);if(thumbs[key])return thumbs[key];const vn=(kid(c)||{}).visita||1;let s=await getDoc(doc(db,'banco',`${c}_V${vn}_${k}`));if(!s.exists()&&vn==1)s=await getDoc(doc(db,'fotos',c+'_'+k));if(!s.exists())return'';return thumbs[key]=s.data().img}
+/* põe a foto no quadro onde foi pedida; se a tela mudou de criança no meio do caminho, descarta */
+function poeFoto(p,c,f,zoomOn){if(!p)return;thumb(c,f.k).then(u=>{if(!p.isConnected)return;if(!u){p.textContent='foto não encontrada';return}const im=new Image();im.src=u;im.alt=f.t;if(zoomOn){im.dataset.z='';zoom(im);p.replaceWith(im)}else p.replaceChildren(im)}).catch(()=>{if(p.isConnected)p.innerHTML='<span class="warn">Não carregou. Confira a internet.</span>'})}
+const assinada=k=>!!(k.laudo&&k.laudo.assinado);
+function desenhaShots(){const cur=kid(curC);if(!cur)return;const fim=assinada(cur);$('#tcle').checked=!!cur.tcle;
+$('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':'<span class="msg">sem foto</span>'}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}${fim?'':`<button type="button" class="s" data-i="${i}">${o?'Refazer':'Fotografar'}</button>`}</div>`}).join('');
 document.querySelectorAll('#shots button').forEach(b=>b.addEventListener('click',()=>abreCam(+b.dataset.i)));
-FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])thumb(cur.code,f.k).then(u=>{const p=$('#ph-'+f.k);if(p&&u)p.innerHTML=`<img src="${u}" alt="${f.t}">`})});
+FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])poeFoto($('#ph-'+f.k),cur.code,f)});$('#btnCam').classList.toggle('hide',fim);
 const n=nFotos(cur),ruins=FOTOS.filter(f=>cur.q&&cur.q[f.k]&&!cur.q[f.k].ok).length;
-$('#capStatus').textContent=`${n} de 5 fotos na nuvem.`+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'');
+$('#capStatus').textContent=`${n} de 5 fotos `+(PEND.has(cur.code)?'guardadas neste aparelho, esperando internet para subir.':'na nuvem.')+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'')+(fim?' Laudo já assinado: para novas fotos, registre uma nova visita.':'');
 $('#btnEnviar').disabled=!(n==5&&cur.tcle)||!!cur.enviado}
 $('#capBusca').addEventListener('input',rCapLista);
 $('#btnTroca').addEventListener('click',()=>{curC='';$('#capBusca').value='';abreCap();$('#capBusca').focus()});
 $('#tcle').addEventListener('change',()=>put(curC,{tcle:$('#tcle').checked}));
 $('#btnEnviar').addEventListener('click',()=>{$('#btnEnviar').disabled=true;put(curC,{enviado:agora()})});
-$('#btnCam').addEventListener('click',()=>{const cur=kid(curC);if(!cur)return;if(!cur.tcle){$('#capStatus').textContent='Marque primeiro o termo de consentimento.';return}abreCam(Math.max(0,FOTOS.findIndex(f=>!(cur.fotos&&cur.fotos[f.k]))))});
+$('#btnCam').addEventListener('click',()=>{const cur=kid(curC);if(!cur)return;abreCam(Math.max(0,FOTOS.findIndex(f=>!(cur.fotos&&cur.fotos[f.k]))))});
 
 /* câmera ao vivo */
 let stream=null,gi=0,shot=null,luz=false;
-async function abreCam(i){gi=i;$('#cam').classList.remove('hide');document.body.style.overflow='hidden';
+async function abreCam(i){const cur=kid(curC);if(!cur||assinada(cur))return;if(!cur.tcle){$('#capStatus').textContent='Marque primeiro o termo de consentimento.';return}gi=i;$('#cam').classList.remove('hide');document.body.style.overflow='hidden';
 if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('#vid').srcObject=stream}
 catch(e){$('#camQ').textContent='Não consegui abrir a câmera. Permita o acesso à câmera para este site nas configurações do navegador.';return}}
 const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};$('#camLuz').classList.toggle('hide',!cap.torch);
@@ -176,11 +189,16 @@ $('#camQ').textContent=q.ok?q.txt+' Passando para a próxima…':q.txt;$('#camQ'
 clearTimeout(autoT);if(q.ok){const sh=shot;autoT=setTimeout(()=>{if(shot===sh)$('#camUsa').click()},1300)}});
 let autoT=0;
 $('#camRefaz').addEventListener('click',()=>{clearTimeout(autoT);camStep()});
-$('#camUsa').addEventListener('click',async()=>{if(!shot)return;clearTimeout(autoT);const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=true;$('#camQ').textContent='Enviando para a nuvem…';
-try{const vn=cur.visita||1;await setDoc(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});thumbs[c+'_'+f.k]=shot.url;
-await updateDoc(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
-$('#camUsa').disabled=false;const prox=FOTOS.findIndex((g,j)=>j>gi&&!(cur.fotos&&cur.fotos[g.k]));if(prox>=0){gi=prox;camStep()}else if(gi<4&&!(cur.fotos&&cur.fotos[FOTOS[gi+1].k])){gi++;camStep()}else{fechaCam();$('#capStatus').textContent='Fotos prontas. Confira e toque em "Concluir e enviar para laudo".'}}
-catch(e){$('#camUsa').disabled=false;$('#camQ').textContent='Não enviou: '+e.message}});
+$('#camUsa').addEventListener('click',async()=>{if(!shot)return;clearTimeout(autoT);const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=$('#camRefaz').disabled=true;$('#camQ').textContent='Salvando a foto…';
+const livre=()=>{$('#camUsa').disabled=$('#camRefaz').disabled=false};
+try{const vn=cur.visita||1,b=writeBatch(db);
+/* foto e marcação vão juntas. Sem sinal, ficam guardadas no aparelho e sobem sozinhas depois */
+b.set(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});
+b.update(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
+let falha=null;const env=b.commit().catch(e=>{falha=e;flash(`A foto "${f.t}" de ${c} não foi aceita pela nuvem: ${e.message}. Tire de novo.`)});
+await Promise.race([env,new Promise(r=>setTimeout(r,1200))]);if(falha)throw falha;
+livre();const tem=g=>g.k==f.k||(cur.fotos&&cur.fotos[g.k])||((kid(c)||{}).fotos||{})[g.k],prox=FOTOS.findIndex((g,j)=>j>gi&&!tem(g));if(prox>=0){gi=prox;camStep()}else{fechaCam();const n=FOTOS.filter(tem).length;$('#capStatus').textContent=n==5?'Fotos prontas. Confira e toque em "Concluir e enviar para laudo".':`Faltam ${5-n} foto(s).`}}
+catch(e){livre();$('#camQ').textContent='Não enviou: '+e.message}});
 function qualidade(src){const w=320,h=Math.max(1,Math.round(src.height*w/src.width)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
 const g=new Float32Array(w*h);let m=0;for(let i=0;i<w*h;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];m+=g[i]}m/=w*h;
 let s=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++}const v=s2/n-(s/n)**2;
@@ -190,18 +208,25 @@ if(m<55)return{ok:false,txt:'Foto escura: ligue a luz e repita.'};if(m>235)retur
 let lcC='',L=null,tmr=null,lastLocal=0;
 function rLaudo(fromSnap){const Ls=K.filter(k=>k.enviado);$('#tLaudo').innerHTML=Ls.map(k=>{const[s,c]=sit(k);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${nFotos(k)}/5</td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||'<tr><td colspan="4" class="msg">Nenhuma criança com fotos enviadas ainda.</td></tr>';
 document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(r.dataset.c);r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key=='Enter')go()})});
-const ae=document.activeElement;if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
-function salvaL(now){lastLocal=Date.now();clearTimeout(tmr);const c=lcC,v=JSON.parse(JSON.stringify(L));tmr=setTimeout(()=>put(c,{laudo:v}),now?0:700);$('#ficha').textContent=ficha()}
-function abreLaudo(code,keep,local){const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const me=auth.currentUser.email.toLowerCase(),meu=L.resp&&L.resp.email==me,ro=!!L.assinado||!meu,ehDent=!!EU.cro;L.arc=L.arc||arcPor(idade(k.nasc));const A=ARC[L.arc];
+const ae=document.activeElement;const sv=(kid(lcC)||{}).laudo||{},em=x=>(x&&x.resp&&x.resp.email)||'';
+/* outro dentista assumiu, assinaram ou chegou o rascunho: a tela aberta tem de acompanhar */
+const mudou=!!L&&(em(sv)!=em(L)||!!sv.assinado!=!!L.assinado||!!sv.ia!=!!L.ia)&&!tmr;if(mudou){L=null;abreLaudo(lcC);return}
+if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
+let pendL=null;
+function gravaL(){clearTimeout(tmr);tmr=null;const g=pendL;pendL=null;if(g)put(g.c,{laudo:g.v})}
+function salvaL(now){lastLocal=Date.now();if(pendL&&pendL.c!=lcC)gravaL();clearTimeout(tmr);pendL={c:lcC,v:JSON.parse(JSON.stringify(L))};tmr=setTimeout(gravaL,now?0:700);$('#ficha').textContent=ficha()}
+const dhBr=s=>{const m=String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),? (\d{1,2}):(\d{2})/);return m?+new Date(+m[3],m[2]-1,+m[1],+m[4],+m[5]):0};
+const refeitas=(k,l)=>{const t=dhBr(l.ia&&l.ia.quando);return t?FOTOS.filter(f=>dhBr(((k.fotos||{})[f.k]||{}).quando)>t).map(f=>f.t):[]};
+function abreLaudo(code,keep,local){if(pendL&&pendL.c!=code)gravaL();const k=kid(code);if(!k)return;if(!(local&&L&&lcC===code))L=JSON.parse(JSON.stringify(k.laudo||(keep&&lcC===code&&L)||{dentes:{},risco:'',orto:'',img:'boa',obs:'',dir:'',dent:'',cro:''}));lcC=code;L.dentes=L.dentes||{};const me=auth.currentUser.email.toLowerCase(),meu=L.resp&&L.resp.email==me,ro=!!L.assinado||!meu||!L.ia,ehDent=!!EU.cro;L.arc=L.arc||arcPor(idN(k));const A=ARC[L.arc];
 const tooth=t=>{const e=EST[L.dentes[t]||0];return`<button type="button" data-t="${t}" ${ro?'disabled':''} style="${e.c?`background:${e.c};color:#fff;border-color:${e.c}`:''}" title="${t}: ${e.n}">${t}</button>`};
 const seg=(id,ops,val)=>`<div class="seg" id="${id}">${ops.map(o=>`<button type="button" data-v="${o[0]}" aria-pressed="${val==o[0]}" ${ro?'disabled':''}>${o[1]}</button>`).join('')}</div>`;
 $('#lBox').innerHTML=`<h2><span class="code">${esc(k.code)}</span> · ${esc(k.sexo)}, ${esc(ida(k))}</h2><p class="msg">${esc(visTxt(k))}${k.anterior?' · visita anterior em '+esc(k.anterior):''}</p>
 <div class="big">${FOTOS.map(f=>k.fotos&&k.fotos[f.k]?`<figure style="margin:0"><div id="lf-${f.k}" class="msg">carregando…</div><figcaption class="msg">${f.t}${k.q&&k.q[f.k]&&!k.q[f.k].ok?' · <span class="warn">aviso</span>':''}<br>${esc(k.fotos[f.k].quando||'')}</figcaption></figure>`:'').join('')}</div>
 <div class="ia"><b>Rascunho da IA (Claude)</b>
-${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota da IA: '+esc(L.ia.nota):''} Confira tudo antes de assinar.</p>`:'<p class="msg">Ainda sem rascunho. Peça ao Claude "gerar laudos pendentes". A IA recebe só as fotos, a idade e o sexo.</p>'}</div>
+${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota da IA: '+esc(L.ia.nota):''} Confira tudo antes de assinar.</p>${refeitas(k,L).length?`<p class="warn">Foto refeita depois deste rascunho: ${refeitas(k,L).map(esc).join(', ')}. O rascunho não viu a foto nova; confira com atenção.</p>`:''}`:'<p class="msg">Ainda sem rascunho. Peça ao Claude "gerar laudos pendentes". A IA recebe só as fotos, a idade e o sexo.</p>'}</div>
 <h3>Odontograma</h3><p class="msg">Toque no dente para mudar o achado.</p>
 ${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" id="odo" style="grid-template-columns:repeat(${A.sup.length},minmax(0,1fr))"><span class="sep">Superior</span>${A.sup.map(tooth).join('')}<span class="sep">Inferior</span>${A.inf.map(tooth).join('')}</div>
-<div class="leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</div>
+${(()=>{const f=Object.keys(L.dentes).filter(t=>!A.sup.includes(t)&&!A.inf.includes(t)).sort();return f.length?`<p class="msg">Marcados fora desta dentição (toque para mudar ou apagar): <span class="odo" id="odoX" style="display:inline-flex;gap:4px;flex-wrap:wrap">${f.map(tooth).join('')}</span></p>`:''})()}<div class="leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</div>
 <h3>Qualidade das imagens</h3>${seg('sImg',[['boa','Boa'],['regular','Regular'],['refazer','Refazer fotos']],L.img)}
 <h3>Risco</h3>${seg('sRisco',[['baixo','Baixo'],['moderado','Moderado'],['alto','Alto']],L.risco)}
 <h3>Ortodontia</h3>${seg('sOrto',[['sem','Sem necessidade'],['moderada','Necessidade moderada'],['alta','Necessidade alta']],L.orto)}
@@ -210,40 +235,50 @@ const pl=p.laudo||{},d=difs(pl.dentes,L.dentes);return`<h3>Comparação com a vi
 <label for="lObs">Observações</label><textarea id="lObs" rows="4" ${ro?'disabled':''}>${esc(L.obs)}</textarea>
 <label for="lDir">Direcionamento</label><textarea id="lDir" rows="3" ${ro?'disabled':''}>${esc(L.dir)}</textarea>
 <div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" disabled></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" disabled></div></div>
-${!L.assinado&&!L.resp?`<p class="pn" style="margin:12px 0"><b>Ninguém está com este caso.</b> Pegue o caso para revisar e assinar. Assim outro dentista não lauda o mesmo paciente.<br><button type="button" id="lPega">Pegar este caso</button></p>`:''}
+${!L.assinado&&!L.resp&&!L.ia?'<p class="msg">O caso abre para revisão quando o rascunho da IA estiver pronto.</p>':''}
+${!L.assinado&&!L.resp&&L.ia?`<p class="pn" style="margin:12px 0"><b>Ninguém está com este caso.</b> Pegue o caso para revisar e assinar. Assim outro dentista não lauda o mesmo paciente.<br><button type="button" id="lPega">Pegar este caso</button></p>`:''}
 ${!L.assinado&&L.resp&&!meu?`<p class="pn warn" style="margin:12px 0">Em revisão por <b>${esc(L.resp.nome)}</b> desde ${esc(L.resp.quando)}. <button type="button" class="s" id="lPega">Assumir o caso</button></p>`:''}
 <p id="lMsg" class="warn"></p>
 ${L.assinado?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button> <button type="button" class="s" id="lNova">Nova visita (próximo ciclo)</button>`:meu?(ehDent?`<button type="button" id="lAss">Assinar como ${esc(EU.nome)} · ${esc(croTxt(EU))}</button> <button type="button" class="s" id="lSolta">Devolver para a fila</button>`:`<p class="warn">Seu cadastro não tem CRO, então você não pode assinar. Peça ao administrador para completar na aba Equipe.</p><button type="button" class="s" id="lSolta">Devolver para a fila</button>`):''}
 ${(L.hist||[]).length?`<h3>Histórico</h3><ul class="msg">${L.hist.map(x=>`<li>${esc(x.quando)}: ${esc(x.a)} por ${esc(x.por)}</li>`).join('')}</ul>`:''}
 <h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
 $('#ficha').textContent=ficha();
-FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])thumb(k.code,f.k).then(u=>{const p=$('#lf-'+f.k);if(p&&u)p.outerHTML=`<img src="${u}" alt="${f.t}" data-z>`;const im=document.querySelector(`img[alt="${f.t}"][data-z]`);im&&im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()})})});
+FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])poeFoto($('#lf-'+f.k),k.code,f,true)});
 const redraw=()=>abreLaudo(lcC,true,true);
-document.querySelectorAll('#odo button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;L.dentes[t]=((L.dentes[t]||0)+1)%EST.length;if(!L.dentes[t])delete L.dentes[t];salvaL(1);redraw()}));
+document.querySelectorAll('#odo button,#odoX button').forEach(b=>b.addEventListener('click',()=>{const t=b.dataset.t;L.dentes[t]=((L.dentes[t]||0)+1)%EST.length;if(!L.dentes[t])delete L.dentes[t];salvaL(1);redraw()}));
 [['#sImg','img'],['#sRisco','risco'],['#sOrto','orto'],['#sArc','arc'],['#sEvol','evol']].forEach(([s,f])=>document.querySelectorAll(s+' button').forEach(b=>b.addEventListener('click',()=>{L[f]=b.dataset.v;if(f=='risco'&&(!L.dir||Object.values(DIR).includes(L.dir)))L.dir=DIR[L.risco];salvaL(1);redraw()})));
 [['#lObs','obs'],['#lDir','dir']].forEach(([s,f])=>{const el=$(s);el&&el.addEventListener('input',()=>{L[f]=el.value;salvaL()})});
 const hist=t=>{L.hist=(L.hist||[]).concat({a:t,por:euNome(),email:me,quando:agora()})};
-const pg=$('#lPega');pg&&pg.addEventListener('click',()=>{const outro=L.resp&&L.resp.email!=me;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist(outro?'assumiu o caso':'pegou o caso');salvaL(1);redraw()});
+const pg=$('#lPega');pg&&pg.addEventListener('click',async()=>{pg.disabled=true;const antes=(L.resp&&L.resp.email)||'';
+/* confere na nuvem antes de pegar: dois dentistas nunca ficam com o mesmo caso */
+try{if(!navigator.onLine)throw new Error('offline');const novo=await runTransaction(db,async t=>{const rf=doc(db,'criancas',code),l=(await t.get(rf)).data().laudo||{};if(l.assinado)throw new Error('o laudo já foi assinado');if(((l.resp&&l.resp.email)||'')!=antes)throw new Error(l.resp?l.resp.nome+' acabou de pegar este caso':'o caso voltou para a fila, abra de novo');
+l.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){l.dent=EU.nome;l.cro=croTxt(EU)}l.hist=(l.hist||[]).concat({a:antes?'assumiu o caso':'pegou o caso',por:euNome(),email:me,quando:agora()});t.update(rf,{laudo:l});return l});
+if(lcC==code){L=novo;abreLaudo(code,true,true)}}
+catch(e){if(lcC==code&&$('#lMsg')){$('#lMsg').textContent='Não foi possível pegar: '+erroTxt(e);pg.disabled=false}}});
 const so=$('#lSolta');so&&so.addEventListener('click',()=>{delete L.resp;hist('devolveu para a fila');salvaL(1);redraw()});
 const a=$('#lAss');a&&a.addEventListener('click',()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if((k.visita||1)>1&&!L.evol)f.push('evolução do quadro (melhora, estável ou piora)');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
 if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=me;hist('assinou');salvaL(1);guardaVisita(k,L).catch(()=>{});redraw()});
 const nv=$('#lNova');nv&&nv.addEventListener('click',async()=>{if(nv.dataset.ok!=='1'){nv.dataset.ok='1';nv.textContent='Confirmar nova visita';$('#lMsg').textContent=`Isto guarda a visita ${k.visita||1} no banco de imagens e libera o ${k.code} para novas fotos no celular. Clique de novo para confirmar.`;return}
-nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisita(k,tp);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1} (${TIPO[tp]}). Para trocar o tipo, use a aba Cadastro.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+e.message}});
+nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisita(k,tp);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1} (${TIPO[tp]}). Para trocar o tipo, use a aba Cadastro.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+erroTxt(e)}});
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist('reabriu para corrigir');salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
-async function imprime(){if(!L)return;const k=kid(lcC)||{},p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);
+async function imprime(){if(!L)return;const cod=lcC,k=kid(cod)||{},ms=t=>{if(lcC==cod&&$('#cpMsg'))$('#cpMsg').textContent=t};ms('Preparando a folha…');
+let fotos;try{fotos=(await Promise.all(FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).map(async f=>({src:await thumb(cod,f.k),t:f.t})))).filter(f=>f.src);
+if((k.visita||1)>1&&!prevDe(k)){const v=await getDoc(doc(db,'visitas',`${cod}_V${k.visita-1}`));PREV[`${cod}_V${k.visita-1}`]=v.exists()?v.data():null}}
+catch(e){ms('Não imprimi: as fotos não carregaram. Confira a internet e tente de novo.');return}
+if(lcC!=cod||!L)return;const p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
-pa.innerHTML=montaLaudo({est:EST,arc:ARC[L.arc||arcPor(idade(k.nasc))],dentes:L.dentes,obs:L.obs,dir:L.dir,
-code:k.code,sexo:k.sexo,idade:k.nasc||k.faixa?ida(k):'Não informada',visita:visTxt(k),fotosEm:String(Object.values(k.fotos||{})[0]?.quando||'').split(',')[0],
+pa.innerHTML=montaLaudo({est:EST,arc:ARC[L.arc||arcPor(idN(k))],dentes:L.dentes,obs:L.obs,dir:L.dir,
+code:k.code,sexo:k.sexo,idade:k.nasc?idade(k.nasc,dBr(k.enviado)||undefined)+' anos':k.faixa||'Não informada',visita:visTxt(k),fotosEm:String(Object.values(k.fotos||{})[0]?.quando||'').split(',')[0],
 paciente:CH[k.code]?nome(k):'',nasc:k.nasc?k.nasc.split('-').reverse().join('/'):(k.faixa||''),escola:[k.escola,[k.serie,k.turma].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
 riscoK:L.risco,risco:RNM[L.risco]||'a definir',orto:{sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'}[L.orto]||'a definir',img:{boa:'Boa',regular:'Regular',refazer:'Refazer fotos'}[L.img]||'',
-fotos:[...document.querySelectorAll('#lBox img[data-z]')].map(i=>({src:i.src,t:i.alt})),
+fotos,
 comp:(k.visita||1)>1?{evol:EVOL[L.evol]||'a definir',data:k.anterior,antes:RNM[pl.risco]||'sem laudo',difs:p?difs(pl.dentes,L.dentes):null}:null,
 assinado:L.assinado,assinatura:u&&u.assinatura,dent:L.dent,cro:L.cro});
-const uma=await ajustaPagina(pa);$('#cpMsg').textContent=uma?'':'Este laudo tem texto demais para uma página e vai sair em mais de uma. Para caber, encurte as observações.';
+const uma=await ajustaPagina(pa);ms(uma?'':'Este laudo tem texto demais para uma página e vai sair em mais de uma. Para caber, encurte as observações.');
 const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
-function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),sexo:k.sexo||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
+function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),faixa:k.nasc?'':k.faixa||'',sexo:k.sexo||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
 /* banco de imagens */
 let bcC='',bcPos='';
 function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
@@ -252,11 +287,11 @@ $('#bPos').innerHTML='<option value="">Escolha a posição da foto</option>'+FOT
 const zoom=im=>im.addEventListener('click',()=>{$('#dlgImg').src=im.src;$('#dlg').showModal()});
 async function abreBanco(code){bcC=code;const k=kid(code);$('#bBox').innerHTML='<p class="msg">Carregando o histórico…</p>';
 const [fs,vs]=await Promise.all([getDocs(query(collection(db,'banco'),where('code','==',code))),getDocs(query(collection(db,'visitas'),where('code','==',code)))]);
-const V={};fs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).f[x.k]=x});vs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).v=x});
+if(bcC!=code)return;const V={};fs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).f[x.k]=x});vs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.visita]||{f:{}}).v=x});
 if(k&&k.laudo&&V[k.visita||1])V[k.visita||1].atual=k.laudo;
 const ns=Object.keys(V).map(Number).sort((a,b)=>a-b);if(!ns.length){$('#bBox').innerHTML='<p class="msg">Sem fotos guardadas para este código.</p>';return}
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
-const cab=n=>{const x=V[n],l=(x.v&&x.v.laudo)||x.atual||{},q=Object.values(x.f)[0];const tp=n==(k&&k.visita||1)&&k?k.tipoVisita:x.v&&x.v.tipo;return`<th>Visita ${n}${tp&&tp!='primeira'?`<br><span class="msg">${esc(TIPO[tp]||tp)}</span>`:''}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':l.importado?' (COMPASS)':' (não assinado)'}</span></th>`};
+const cab=n=>{const x=V[n],l=x.atual||(x.v&&x.v.laudo)||{},q=Object.values(x.f)[0];const tp=n==(k&&k.visita||1)&&k?k.tipoVisita:x.v&&x.v.tipo;return`<th>Visita ${n}${tp&&tp!='primeira'?`<br><span class="msg">${esc(TIPO[tp]||tp)}</span>`:''}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':l.importado?' (COMPASS)':' (não assinado)'}</span></th>`};
 $('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
 document.querySelectorAll('#bBox img').forEach(zoom)}
 let IMP=null;
@@ -275,7 +310,7 @@ let at=0,ass=0;for(const u of IMP.atualizar){try{const k=(await getDoc(doc(db,'c
 if(IMP.atualizar.length){$('#impSt').textContent=`Pronto: ${at} laudo(s) atualizado(s)`+(ass?`, ${ass} já assinado(s) (não mexi)`:'')+(err?`, ${err} com erro`:'')+'.';$('#impArq').disabled=false;return}
 $('#impSt').textContent=`Pronto: ${ok} importados, ${pul} já existiam, ${err} com erro.`;$('#impArq').disabled=false});
 $('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
-const s=await getDocs(query(collection(db,'banco'),where('k','==',bcPos)));const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
+const pos=bcPos,s=await getDocs(query(collection(db,'banco'),where('k','==',pos)));if(bcPos!=pos)return;const a=s.docs.map(d=>d.data()).sort((x,y)=>x.code<y.code?-1:x.code>y.code?1:x.visita-y.visita);
 $('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margin:0"><img src="${x.img}" alt="${esc(x.code)} visita ${x.visita}"><figcaption class="msg">${esc(x.code)} · visita ${x.visita} · ${esc(fx(x))}</figcaption></figure>`).join('')}</div>`:'<p class="msg">Nenhuma foto nesta posição.</p>';
 document.querySelectorAll('#bGal img').forEach(zoom)});
 function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
