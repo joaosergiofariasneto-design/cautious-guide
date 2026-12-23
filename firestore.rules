@@ -1,15 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Só vale e-mail confirmado (login Google sempre é). Impede conta falsa criada com senha no e-mail de alguém da equipe
+    function verificado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
     // Dono do app (administrador principal): trocar pelo e-mail real no console do Firebase
     function dono() {
-      return request.auth != null && request.auth.token.email.lower() == 'EMAIL_DO_JOAO';
+      return verificado() && request.auth.token.email.lower() == 'EMAIL_DO_JOAO';
     }
     function eu() {
       return get(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())).data;
     }
     function cadastrado() {
-      return request.auth != null &&
+      return verificado() &&
         exists(/databases/$(database)/documents/usuarios/$(request.auth.token.email.lower())) &&
         eu().ativo != false;
     }
@@ -25,11 +29,13 @@ service cloud.firestore {
     // Laudos assinados guardados por visita: só dentista ou administrador grava
     match /visitas/{id} {
       allow read: if ativo();
-      allow write: if dentista();
+      allow create, update: if dentista();
+      allow delete: if admin();
     }
     // Demais dados (crianças, chave de nomes, fotos do banco)
     match /{col}/{id} {
-      allow read, write: if ativo() && col != 'usuarios' && col != 'visitas';
+      allow read, create, update: if ativo() && col != 'usuarios' && col != 'visitas';
+      allow delete: if admin() && col != 'usuarios' && col != 'visitas';
     }
   }
 }

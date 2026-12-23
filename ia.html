@@ -14,17 +14,18 @@
 import { firebaseConfig } from './config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { getFirestore, collection, getDocs, doc, getDoc, updateDoc, query, where } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { getFirestore, collection, getDocs, doc, getDoc, runTransaction, query, where } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const F=[['frontal','1 Frontal em oclusão'],['latd','2 Lateral direita'],['late','3 Lateral esquerda'],['ocs','4 Oclusal superior'],['oci','5 Oclusal inferior']];
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function idade(n){const h=new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
+const idK=k=>k.nasc?idade(k.nasc):(String(k.faixa||'').match(/\d+/)?k.faixa:'?'),idN=k=>k.nasc?idade(k.nasc):parseInt(String(k.faixa||'').match(/\d+/)||8,10);
 async function pendentes(){const s=await getDocs(collection(db,'criancas'));return s.docs.map(d=>d.data()).filter(k=>k.enviado&&!(k.laudo&&(k.laudo.ia||k.laudo.assinado))).map(k=>k.code).sort()}
 async function abrir(code){const k=(await getDoc(doc(db,'criancas',code))).data();
-let h=`<h1>${esc(code)} · ${esc(k.sexo)}, ${idade(k.nasc)} anos · visita ${k.visita||1}${k.tipoVisita&&k.tipoVisita!='primeira'?' ('+esc({retorno:'retorno',reavaliacao:'reavaliação da prevenção'}[k.tipoVisita]||k.tipoVisita)+')':''}</h1><div class="g">`;
-for(const [f,t] of F){let p=await getDoc(doc(db,'banco',`${code}_V${k.visita||1}_${f}`));if(!p.exists())p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
+let h=`<h1>${esc(code)} · ${esc(k.sexo)}, ${esc(idK(k))}${k.nasc?' anos':''} · visita ${k.visita||1}${k.tipoVisita&&k.tipoVisita!='primeira'?' ('+esc({retorno:'retorno',reavaliacao:'reavaliação da prevenção'}[k.tipoVisita]||k.tipoVisita)+')':''}</h1><div class="g">`;
+for(const [f,t] of F){let p=await getDoc(doc(db,'banco',`${code}_V${k.visita||1}_${f}`));if(!p.exists()&&(k.visita||1)==1)p=await getDoc(doc(db,'fotos',code+'_'+f));h+=`<figure><figcaption>${t}</figcaption>${p.exists()?`<img src="${p.data().img}">`:'(sem foto)'}</figure>`}
 $('#caso').innerHTML=h+`</div><textarea id="js" placeholder='{"dentes":{},"img":"boa","risco":"","orto":"","obs":"","dir":"","nota":""}'></textarea><button id="sv">Salvar rascunho</button> <span id="ok"></span>`;
-$('#sv').onclick=async()=>{try{await salvar(code,$('#js').value);$('#ok').textContent='Salvo.';listar()}catch(e){$('#ok').textContent='Erro: '+e.message}};return{code,sexo:k.sexo,idade:idade(k.nasc),visita:k.visita||1,tipo:k.tipoVisita||'primeira',diasDesde:k.diasDesde??null}}
+$('#sv').onclick=async()=>{try{await salvar(code,$('#js').value);$('#ok').textContent='Salvo.';listar()}catch(e){$('#ok').textContent='Erro: '+e.message}};return{code,sexo:k.sexo,idade:idK(k),visita:k.visita||1,tipo:k.tipoVisita||'primeira',diasDesde:k.diasDesde??null}}
 async function anteriores(code){const k=(await getDoc(doc(db,'criancas',code))).data(),atual=k.visita||1;
 const [fs,vs]=await Promise.all([getDocs(query(collection(db,'banco'),where('code','==',code))),getDocs(query(collection(db,'visitas'),where('code','==',code)))]);
 const V={};fs.forEach(d=>{const x=d.data();if(x.visita<atual)(V[x.visita]=V[x.visita]||{f:{}}).f[x.k]=x});vs.forEach(d=>{const x=d.data();if(x.visita<atual)(V[x.visita]=V[x.visita]||{f:{}}).v=x});
@@ -35,9 +36,9 @@ return ns.map(n=>{const l=(V[n].v&&V[n].v.laudo)||{};return{visita:n,idade:V[n].
 const SUP=[],INF=[];for(const q of [1,2,5,6])for(let d=1;d<=(q<5?8:5);d++)SUP.push(''+q+d);for(const q of [3,4,7,8])for(let d=1;d<=(q<5?8:5);d++)INF.push(''+q+d);
 async function salvar(code,txt){const j=typeof txt=='string'?JSON.parse(txt):txt;const ok=new Set(SUP.concat(INF)),den={};
 Object.entries(j.dentes||{}).forEach(([d,c])=>{c=+c;if(ok.has(String(d))&&c>=1&&c<=7)den[d]=c});const pick=(v,a,d)=>a.includes(v)?v:d;
-const k=(await getDoc(doc(db,'criancas',code))).data();if(k.laudo&&k.laudo.assinado)throw new Error('laudo já assinado');
-const ar=idade(k.nasc);const L={arc:ar<6?'decidua':ar<=12?'mista':'permanente',dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),...(['melhora','estavel','piora'].includes(j.evol)?{evol:j.evol}:{}),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',...(k.laudo&&k.laudo.resp?{resp:k.laudo.resp}:{}),...(k.laudo&&k.laudo.hist?{hist:k.laudo.hist}:{}),ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
-await updateDoc(doc(db,'criancas',code),{laudo:L});return true}
+return runTransaction(db,async t=>{const rf=doc(db,'criancas',code),k=(await t.get(rf)).data();if(k.laudo&&k.laudo.assinado)throw new Error('laudo já assinado');
+const ar=idN(k);const L={arc:ar<6?'decidua':ar<=12?'mista':'permanente',dentes:den,img:pick(j.img,['boa','regular','refazer'],'regular'),risco:pick(j.risco,['baixo','moderado','alto'],''),orto:pick(j.orto,['sem','moderada','alta'],''),obs:String(j.obs||''),dir:String(j.dir||''),...(['melhora','estavel','piora'].includes(j.evol)?{evol:j.evol}:{}),dent:(k.laudo&&k.laudo.dent)||'',cro:(k.laudo&&k.laudo.cro)||'',...(k.laudo&&k.laudo.resp?{resp:k.laudo.resp}:{}),...(k.laudo&&k.laudo.hist?{hist:k.laudo.hist}:{}),ia:{quando:new Date().toLocaleString('pt-BR'),nota:String(j.nota||'')}};
+t.update(rf,{laudo:L});return true})}
 async function listar(){const p=await pendentes();$('#st').textContent=p.length?`${p.length} criança(s) aguardando rascunho:`:'Nenhuma criança aguardando rascunho.';
 $('#lista').innerHTML=p.map(c=>`<button data-c="${esc(c)}">${esc(c)}</button>`).join('');document.querySelectorAll('#lista button').forEach(b=>b.onclick=()=>abrir(b.dataset.c));return p}
 window.ia={pendentes,abrir,anteriores,salvar,listar};
