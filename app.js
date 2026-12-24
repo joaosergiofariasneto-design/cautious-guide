@@ -104,7 +104,7 @@ $('#mIni').addEventListener('click',()=>{location.hash='inicio'});
 
 /* início: o que fazer agora, pensado para o celular */
 function irFotos(c){curC=c;if(location.hash=='#captura')rota();else location.hash='captura'}
-function rIni(){$('#iOla').textContent='Olá, '+(String(euNome()).trim().split(/\s+/)[0]||'');
+function rIni(){$('#iOla').textContent='Olá, '+(String(euNome()).trim().split(/\s+/)[0]||'').replace(/^./,c=>c.toUpperCase());
 const and=K.filter(k=>!k.enviado&&!assinada(k)&&nFotos(k)),falta=K.filter(k=>!k.enviado&&!k.laudo&&!nFotos(k)).length;
 $('#iRes').textContent=ready?(falta?`${falta} ${falta>1?'crianças esperam':'criança espera'} as fotos.`:'Nenhuma criança esperando fotos.'):'Carregando da nuvem…';
 $('#iCont').innerHTML=and.length?`<h3>Continuar de onde parou</h3><div class="clist">${and.slice(-3).reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${nFotos(k)}/5 fotos${PEND.has(k.code)?' · esperando internet':''}</span></button>`).join('')}</div>`:'';
