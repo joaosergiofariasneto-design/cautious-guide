@@ -8,13 +8,15 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#141210">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <header><div class="w">
+<div class="mob"><button type="button" class="s hide" id="mIni">‹ Início</button><button type="button" class="s hide" id="mMenu" aria-expanded="false" aria-controls="nav">Menu</button></div>
 <h1>Sorriso Saudável Technology</h1>
-<p class="note" style="font-size:17px;opacity:1">Rotina de triagem bucal</p>
+<p class="note sub" style="font-size:17px;opacity:1">Rotina de triagem bucal</p>
 <p class="note">Versão de teste. Use só dados inventados até haver termo de consentimento e contrato de dados. <span id="quem"></span></p>
 <nav id="nav" class="hide">
+<a href="#inicio">Início<small>do dia</small></a>
 <a href="#cadastro">1. Cadastro<small>no PC</small></a>
 <a href="#captura">2. Fotos<small>no celular</small></a>
 <a href="#laudo">3. Laudo<small>dentista</small></a>
@@ -33,6 +35,24 @@
 <p id="lgMsg" class="warn"></p>
 <button>Entrar com Google</button>
 </form>
+
+<section id="v-inicio" class="hide">
+<div class="ini">
+<h2 id="iOla"></h2>
+<p id="iRes" class="msg"></p>
+<ol class="passos">
+<li>Escolha a criança</li>
+<li>Confira o termo</li>
+<li>Tire as 5 fotos</li>
+<li>Envie para laudo</li>
+</ol>
+<div id="iCont"></div>
+<div class="iac">
+<button type="button" id="iFoto">Tirar fotos</button>
+<button type="button" class="s" id="iNova">Cadastrar criança</button>
+</div>
+</div>
+</section>
 
 <section id="v-cadastro" class="hide">
 <div class="g2">
@@ -56,7 +76,8 @@
 <p id="cAviso" class="warn"></p>
 <div id="cRet" class="pn hide" style="margin:10px 0" aria-live="polite"></div>
 <button>Cadastrar e gerar código</button>
-<p class="msg" id="cOk"></p>
+<p class="msg" id="cOk" role="status"></p>
+<p id="cIrP" class="hide"><button type="button" id="cIr">Fotografar agora</button></p>
 </form>
 <div class="pn">
 <h2>Crianças cadastradas</h2>
@@ -78,10 +99,11 @@
 <div id="capBox" class="hide">
 <p id="capQuem" style="font-size:18px;margin:12px 0 4px"></p>
 <label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="tcle" style="width:24px;min-height:24px"> O responsável assinou o termo de consentimento (TCLE)</label>
-<p><button type="button" id="btnCam">Abrir câmera e fotografar</button></p>
+<p><button type="button" id="btnCam">Abrir câmera</button></p>
 <div class="shots" id="shots"></div>
 <p id="capStatus" class="msg"></p>
 <button id="btnEnviar" disabled>Concluir e enviar para laudo</button>
+<p id="capProxP" class="hide"><button type="button" id="capProx">Próxima criança</button></p>
 </div>
 </div>
 </section>
@@ -164,5 +186,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body></html>

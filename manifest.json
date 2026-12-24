@@ -4,7 +4,7 @@
   "short_name": "Sorriso Saudável",
   "description": "Rotina de triagem bucal nas escolas: cadastro, fotos guiadas e laudo.",
   "lang": "pt-BR",
-  "start_url": "./#captura",
+  "start_url": "./#inicio",
   "scope": "./",
   "display": "standalone",
   "background_color": "#141210",
