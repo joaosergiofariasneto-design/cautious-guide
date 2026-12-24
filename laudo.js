@@ -21,6 +21,9 @@ export function passos(dir){let t=String(dir||'').trim(),rev='';const m=t.match(
 const p=[];let pos=-1,ini=0,abre=t;for(let n=1;;n++){const r=new RegExp(`(?:^|\\s)${n}\\)\\s*`,'g');r.lastIndex=ini;const x=r.exec(t);if(!x)break;if(n==1)abre=t.slice(0,x.index).trim();else p.push(t.slice(pos,x.index).trim());pos=ini=x.index+x[0].length}
 if(pos>=0)p.push(t.slice(pos).trim());return{abre,passos:p.map(x=>ponto(maiusc(x.replace(/;$/,'')))),rev}}
 
+/* itens do quadro final: separados por ponto e vírgula ou linha, com ou sem 1) 2) */
+export const cuidados=t=>String(t||'').split(/;|\n/).map(x=>x.trim().replace(/^(\d{1,2}\)|[-•])\s*/,'')).filter(Boolean).map(x=>ponto(maiusc(x)));
+
 export function montaLaudo(d){const E=d.est,s=secoes(d.obs),temSec=SECOES.some(x=>s[x]),dir=passos(d.dir),den=d.dentes||{};
 const cor=x=>`background:${E[x].c};color:${ESCURO.includes(+x)?'#1c1c1c':'#fff'}`;
 const linha=r=>`<tr>${r.map((t,i)=>{const e=+(den[t]||0);return`<td class="${i==r.length/2?'lp-m':''}"${e?` style="${cor(e)}"`:''}>${t}${e?`<b>${LETRA[e]}</b>`:''}</td>`}).join('')}</tr>`;
@@ -33,6 +36,9 @@ const ach=marc+Object.keys(TITULO).filter(x=>s[x]).map(x=>`<h3>${TITULO[x]}</h3>
 const c=d.comp,comp=(c||s[SECOES[0]])?`<h2>Comparação com a visita anterior</h2>${c?`<p>Evolução: <b>${esc(c.evol)}</b>. Risco antes${c.data?' ('+esc(c.data)+')':''}: ${esc(c.antes)}; agora: ${esc(d.risco)}.</p>${c.difs?(c.difs.length?`<p>${c.difs.map(esc).join('; ')}.</p>`:'<p>Odontograma igual ao da visita anterior.</p>'):''}`:''}${s[SECOES[0]]?`<p>${esc(s[SECOES[0]])}</p>`:''}`:'';
 const go=[['Gengiva','GENGIVA'],['Oclusão','OCLUSÃO']].filter(x=>s[x[1]]).map(x=>`<p><b>${x[0]}:</b> ${esc(s[x[1]])}</p>`).join('');
 const obs=(temSec?[s.intro,s['LIMITAÇÕES']]:[s.intro]).filter(Boolean).map(t=>`<p class="lp-s">${esc(ponto(maiusc(t)))}</p>`).join('');
+/* laudos antigos, sem estes campos, saem como antes */
+const conc=String(d.conc||'').trim(),cui=cuidados(d.cont);
+const fim=conc||cui.length?`<div class="lp-fim${conc&&cui.length?' lp-fim2':''}">${conc?`<div><h2>Conclusão</h2><p>${esc(ponto(maiusc(conc)))}</p></div>`:''}${cui.length?`<div><h2>Para continuar melhorando</h2><ul>${cui.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}</div>`:'';
 const cel=(r,v,f)=>`<div><small>${r}</small>${f?`<b>${esc(v)}</b>`:esc(v)}</div>`;
 return`<div class="lp"><div class="lp-h"><div><h1>Sorriso Saudável Technology</h1><p>Laudo de triagem bucal por imagem</p></div>${d.assinado?'':'<div class="lp-ra">RASCUNHO · não assinado</div>'}</div>
 <div><div class="lp-g lp-id1">${cel('Paciente',d.paciente,1)}${cel('Nascimento',d.nasc)}${cel('Escola · série/turma',d.escola)}</div>
@@ -41,6 +47,7 @@ return`<div class="lp"><div class="lp-h"><div><h1>Sorriso Saudável Technology</
 ${d.fotos.length?`<div class="lp-f">${d.fotos.map(f=>`<figure><img src="${f.src}" alt=""><figcaption>${esc(f.t)}</figcaption></figure>`).join('')}</div>`:''}
 <div><h2>Odontograma · ${esc(d.arc.n)}</h2><table class="lp-o">${linha(d.arc.sup)}${linha(d.arc.inf)}</table><div class="lp-lg">${E.slice(1).map((e,i)=>`<span><i style="${cor(i+1)}">${LETRA[i+1]}</i>${esc(e.n)}</span>`).join('')}</div></div>
 <div class="lp-c"><h2>Achados por dente</h2>${ach||'<p>Sem achados marcados no odontograma.</p>'}${go?`<h2>Gengiva e oclusão</h2>${go}`:''}${comp}<h2>Direcionamento</h2>${dir.abre||!dir.passos.length?`<p>${esc(dir.abre||(dir.rev?'Manter acompanhamento.':'a definir'))}</p>`:''}${dir.passos.length?`<ol>${dir.passos.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}${obs?`<h2>${temSec?'Observações e limites das fotos':'Observações'}</h2>${obs}`:''}</div>
+${fim}
 <div class="lp-as"><div>${d.assinatura?`<img src="${d.assinatura}" alt="Assinatura">`:''}<p><b>${esc(d.dent||'Cirurgião-dentista')}</b> · ${esc(d.cro||'CRO')}</p></div><div><p>${d.assinado?'Assinado no sistema em '+esc(d.assinado):'Data'}</p></div></div>
 <p class="lp-ro">Rascunho inicial feito por IA${d.assinado?' e revisado pelo cirurgião-dentista':', a ser revisado e assinado pelo cirurgião-dentista'}. Não substitui o exame clínico. CFO 278/2025.</p></div>`}
 
@@ -49,5 +56,5 @@ export async function ajustaPagina(area){const p=area.querySelector('.lp'),c=p.q
 await Promise.all(im.map(i=>i.decode().catch(()=>{})));
 const fi=f?[...f.querySelectorAll('img')]:[];if(f)f.classList.toggle('lp-dest',fi.length==5&&fi.every(i=>i.naturalWidth>i.naturalHeight));
 const cabe=()=>{const a=c.getBoundingClientRect(),k=[...c.children].map(x=>x.getBoundingClientRect());return p.scrollHeight<=p.clientHeight+1&&k.every(r=>r.right<=a.right+2&&r.bottom<=a.bottom+2)};
-area.classList.add('medir');let ok=false;try{for(const z of['','lp-z1','lp-z2','lp-z3']){p.className='lp '+z;if(ok=cabe())break}if(!ok)p.className='lp lp-livre'}finally{area.classList.remove('medir')}
+area.classList.add('medir');let ok=false;try{for(const z of['','lp-z1','lp-z2','lp-z3','lp-z4']){p.className='lp '+z;if(ok=cabe())break}if(!ok)p.className='lp lp-livre'}finally{area.classList.remove('medir')}
 const st=document.createElement('style');st.textContent=`@page{size:A4;margin:${ok?'0':'9mm 12mm'}}`;area.appendChild(st);return ok}
