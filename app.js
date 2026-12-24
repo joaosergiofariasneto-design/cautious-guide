@@ -1,6 +1,6 @@
 import { firebaseConfig } from './config.js';
 import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
-import { fazCopia, baixa, confere, recupera, resumo } from './copia.js?v=1';
+import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
@@ -82,7 +82,7 @@ if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v
 $('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista'}[EU.perfil]||EU.perfil)+')';
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
 unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
-let a=0;const ok=()=>{if(++a>=2){ready=true;flash('')}refresh()};let ga=0,gb=0;
+let a=0;const ok=()=>{if(++a>=2){ready=true;flash('');setTimeout(()=>rodaAuto(false),5000)}refresh()};let ga=0,gb=0;
 unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
 rota()}
@@ -350,21 +350,44 @@ if(p=='dentista'&&cro.length<3){$('#eMsg').textContent='Dentista precisa do núm
 const old=EQ.find(x=>x.email==em)||{};const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
 try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';flash('Salvo: '+u.nome)}catch(err){$('#eMsg').textContent='Não salvou: '+err.message}});
 
-/* cópia de segurança (só administrador). O lembrete é semanal e só no computador */
+/* cópia de segurança (só administrador, só no computador): sozinha no fim do dia, na pasta escolhida uma vez.
+   Sem pasta, ou em navegador que não deixa escolher, fica o lembrete semanal da cópia completa */
 const CP_DIAS=7,cpUlt=()=>{const n=+localStorage.getItem('copiaEm');return n?new Date(n):null};
-function lembraCopia(){const u=cpUlt(),d=dias(u);$('#cpUlt').textContent=u?`Última cópia neste computador: ${u.toLocaleString('pt-BR')}.`:'Nenhuma cópia feita neste computador ainda.';
-const pede=ready&&pode('equipe')&&K.length>0&&!matchMedia('(max-width:860px)').matches&&(d==null||d>=CP_DIAS);
-$('#cpLemb').classList.toggle('hide',!pede);$('#cpLembT').textContent=u?`A última cópia de segurança foi há ${d} dias.`:'Ainda não há cópia de segurança neste computador.'}
-$('#cpLembB').addEventListener('click',()=>{location.hash='equipe';$('#copia').scrollIntoView();$('#cpFaz').click()});
+let cpAuto=null,cpErro='',cpRoda=false;
+const cpPC=()=>ready&&pode('equipe')&&K.length>0&&!matchMedia('(max-width:860px)').matches;
+function lembraCopia(){const u=cpUlt(),d=dias(u),a=cpAuto,q=a&&a.ultima?new Date(a.ultima).toLocaleString('pt-BR'):'';
+$('#cpUlt').textContent=u?`Última cópia completa neste computador: ${u.toLocaleString('pt-BR')}.`:'Nenhuma cópia completa feita neste computador ainda.';
+$('#cpAuto').classList.toggle('hide',!temPasta());$('#cpPasta').textContent=a?'Trocar a pasta':'Escolher a pasta';$('#cpJa').classList.toggle('hide',!a);
+$('#cpAutoU').textContent=a?`Ligada na pasta "${a.nome}". `+(q?`Última: ${q}.`:'Ainda não copiou.'):'Desligada: escolha a pasta para ligar.';
+let t='',b='';if(cpPC()&&!cpRoda){if(a&&!a.liberada){t='A cópia automática está parada: o navegador pede a sua permissão para usar a pasta. Se aparecer a opção, escolha permitir em todas as visitas.';b='Permitir'}
+else if(cpErro){t=`A cópia automática não terminou: ${cpErro}`;b='Tentar de novo'}
+else if(!a&&(d==null||d>=CP_DIAS)){t=u?`A última cópia de segurança foi há ${d} dias.`:'Ainda não há cópia de segurança neste computador.';b=temPasta()?'Ligar cópia automática':'Fazer cópia agora'}}
+$('#cpLemb').classList.toggle('hide',!t);$('#cpLembT').textContent=t;$('#cpLembB').textContent=b}
+async function rodaAuto(ja){if(cpRoda||!cpPC()||!temPasta())return;try{cpAuto=await estadoAuto()}catch(e){cpAuto=null}
+if(!cpAuto||!cpAuto.liberada||!navigator.onLine||!(ja||vencida(cpAuto.ultima))){lembraCopia();return}
+cpRoda=true;const st=t=>$('#cpAutoS').textContent=t;
+/* duas abas abertas: só uma copia */
+await navigator.locks.request('copia',{ifAvailable:true},async l=>{if(!l)return;try{st('Copiando…');const n=await copiaDoDia(db,K,CH,EQ,st);cpErro='';st(n?`Pronto: ${n} criança(s) copiada(s).`:'Pronto: nada mudou desde a última cópia.')}
+catch(e){cpErro=e.name=='NotFoundError'?'não achei a pasta. Se ela fica num pen drive, conecte e tente de novo.':erroTxt(e);st('')}});
+cpRoda=false;try{cpAuto=await estadoAuto()}catch(e){}lembraCopia()}
+setInterval(()=>rodaAuto(false),3e5);
+const ligaPasta=async()=>{try{await escolhePasta();cpErro='';await rodaAuto(true)}catch(e){if(e.name!='AbortError')$('#cpAutoS').textContent='Não consegui usar esta pasta: '+e.message}};
+$('#cpPasta').addEventListener('click',ligaPasta);
+$('#cpJa').addEventListener('click',async()=>{try{if(await liberaPasta())await rodaAuto(true);else lembraCopia()}catch(e){cpErro=e.message;lembraCopia()}});
+$('#cpLembB').addEventListener('click',()=>{if(cpAuto){$('#cpJa').click();return}location.hash='equipe';$('#copia').scrollIntoView();if(temPasta())ligaPasta();else $('#cpFaz').click()});
 $('#cpFaz').addEventListener('click',async()=>{const b=$('#cpFaz'),st=t=>$('#cpSt').textContent=t;if(b.disabled||!pode('equipe'))return;b.disabled=true;
 try{if(!navigator.onLine)throw new Error('offline');const ps=await fazCopia(db,st);for(const p of ps){baixa(p);await new Promise(r=>setTimeout(r,800))}
 localStorage.setItem('copiaEm',Date.now());st(`Pronto: ${ps.map(p=>resumo(p.tot)).join(', ')}. Confira os dois arquivos na pasta Downloads. Se só veio um, permita vários downloads para este site e repita.`+(PEND.size?' Há dados deste aparelho que ainda não subiram: repita a cópia quando subirem.':''));lembraCopia()}
 catch(e){st('Não fiz a cópia: '+erroTxt(e))}b.disabled=false});
-$('#cpArq').addEventListener('change',async()=>{const b=$('#cpVolta'),f=$('#cpArq').files[0];b.disabled=true;delete b.dataset.ok;b.textContent='Recuperar o que falta';if(!f){$('#cpInfo').textContent='';return}$('#cpInfo').textContent='Conferindo o arquivo…';
-try{const c=await confere(f);if($('#cpArq').files[0]!==f)return;$('#cpInfo').textContent=`Cópia de ${c.quando.toLocaleString('pt-BR')}, completa: ${resumo(c.tot)}.`;b.disabled=false}catch(e){if($('#cpArq').files[0]===f)$('#cpInfo').textContent=e.message}});
-$('#cpVolta').addEventListener('click',async()=>{const b=$('#cpVolta'),f=$('#cpArq').files[0],st=t=>$('#cpInfo').textContent=t;if(!f||!pode('equipe'))return;
+/* aceita vários arquivos de uma vez; os de DADOS vão sempre antes dos de NOMES */
+let cpArqs=[];
+$('#cpArq').addEventListener('change',async()=>{const b=$('#cpVolta'),fs=[...$('#cpArq').files],st=t=>$('#cpInfo').textContent=t;cpArqs=[];b.disabled=true;delete b.dataset.ok;b.textContent='Recuperar o que falta';if(!fs.length){st('');return}
+const igual=()=>{const g=$('#cpArq').files;return g.length==fs.length&&fs.every((f,i)=>g[i]===f)},ok=[],tot={};
+for(const [i,f] of fs.entries()){st(`Conferindo ${i+1} de ${fs.length}…`);try{const c=await confere(f);if(!igual())return;ok.push({f,...c});Object.entries(c.tot).forEach(([x,n])=>tot[x]=(tot[x]||0)+n)}catch(e){if(igual())st(`${f.name}: ${e.message}`);return}}
+ok.sort((x,y)=>x.parte<y.parte?-1:x.parte>y.parte?1:y.quando-x.quando);cpArqs=ok.map(x=>x.f);st(`${ok.length} arquivo(s) em ordem, o mais novo de ${new Date(Math.max(...ok.map(x=>+x.quando))).toLocaleString('pt-BR')}: ${resumo(tot)}.`);b.disabled=false});
+$('#cpVolta').addEventListener('click',async()=>{const b=$('#cpVolta'),st=t=>$('#cpInfo').textContent=t;if(!cpArqs.length||!pode('equipe'))return;
 if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmar: recuperar o que falta';return}
-b.disabled=$('#cpArq').disabled=true;try{if(!navigator.onLine)throw new Error('offline');const r=await recupera(db,f,st);
+b.disabled=$('#cpArq').disabled=true;const r={voltou:0,havia:0,outra:0};try{if(!navigator.onLine)throw new Error('offline');for(const f of cpArqs){const p=await recupera(db,f,st);for(const x in r)r[x]+=p[x]}
 st(`Pronto: ${r.voltou} registro(s) recuperado(s), ${r.havia} já estavam na nuvem.`+(r.outra?` ${r.outra} não voltaram, porque o código hoje é de outra criança.`:''))}
 catch(e){st('Parou no meio: '+erroTxt(e)+' Pode repetir: ele continua do que falta.')}
 delete b.dataset.ok;b.textContent='Recuperar o que falta';b.disabled=$('#cpArq').disabled=false});
