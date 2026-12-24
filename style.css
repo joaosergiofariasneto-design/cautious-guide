@@ -128,5 +128,5 @@ nav:not(.aberto){display:none}nav.aberto{flex-direction:column;padding-bottom:10
 nav.aberto a{border-radius:8px;font-size:18px}
 main{padding-top:14px}
 .shots{grid-template-columns:1fr 1fr;gap:8px}.shot{padding:8px}.shot button{padding:8px 4px}
-#btnCam,#btnEnviar,#capProx,#fCad>button,#cIr,#login button{width:100%;min-height:60px;font-size:19px}
+#btnCam,#btnEnviar,#capProx,#fCad>button,#login button{width:100%;min-height:60px;font-size:19px}
 }

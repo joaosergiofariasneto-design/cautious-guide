@@ -110,11 +110,8 @@ $('#iRes').textContent=ready?(falta?`${falta} ${falta>1?'crianças esperam':'cri
 $('#iCont').innerHTML=and.length?`<h3>Continuar de onde parou</h3><div class="clist">${and.slice(-3).reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${nFotos(k)}/5 fotos${PEND.has(k.code)?' · esperando internet':''}</span></button>`).join('')}</div>`:'';
 document.querySelectorAll('#iCont button').forEach(x=>x.addEventListener('click',()=>irFotos(x.dataset.c)))}
 $('#iFoto').addEventListener('click',()=>{$('#capBusca').value='';irFotos('')});
-$('#iNova').addEventListener('click',()=>{location.hash='cadastro'});
 
 /* cadastro */
-let novoC='';
-$('#cIr').addEventListener('click',()=>{$('#cIrP').classList.add('hide');irFotos(novoC)});
 function rCad(){const b=norm($('#busca').value.trim());
 $('#tLista').innerHTML=K.filter(k=>!b||norm(k.code+' '+nome(k)+' '+k.escola).includes(b)).slice().reverse().map(k=>{const[s,c]=sit(k);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0" title="Registrar retorno"><td><span class="code">${esc(k.code)}</span>${(k.visita||1)>1?`<br><span class="msg">${esc(visTxt(k))}</span>`:''}</td><td>${esc(nome(k))}</td><td>${esc(ida(k))}</td><td>${esc(k.serie)} ${esc(k.turma)}<br><span class="msg">${esc(k.escola)}</span></td><td><span class="tag ${c}">${s}</span></td></tr>`}).join('')||`<tr><td colspan="5" class="msg">${ready?'Nenhuma criança encontrada.':'Carregando da nuvem…'}</td></tr>`;
 $('#escolas').innerHTML=[...new Set(K.map(k=>k.escola))].map(e=>`<option value="${esc(e)}">`).join('');
@@ -148,14 +145,14 @@ const outros=mesmo.filter(k=>k!==ex);$('#cAviso').textContent=!ex&&outros.length
 $('#cNasc').addEventListener('change',()=>{const v=$('#cNasc').value;if(!v)return;const a=idade(v);$('#cAviso').textContent=(a<0||a>110)?'Confira a data de nascimento.':''});
 $('#fCad').addEventListener('submit',async e=>{e.preventDefault();if(!ready){$('#cOk').textContent='Aguarde carregar a nuvem.';return}
 if(retExato&&retC&&!forcaNovo){$('#cOk').textContent=`Este paciente já está cadastrado como ${retC}. Use "Registrar visita" no quadro acima.`;return}
-const btn=e.target.querySelector('button');btn.disabled=true;$('#cIrP').classList.add('hide');
+const btn=e.target.querySelector('button');btn.disabled=true;
 let n=Math.max(160,...K.map(k=>+k.code.slice(3)||0))+1,code='';
 const pes={nome:$('#cNome').value.trim(),sob:$('#cSob').value.trim()},dad={nasc:$('#cNasc').value,sexo:$('#cSexo').value,serie:$('#cSerie').value,turma:$('#cTurma').value.trim(),escola:$('#cEsc').value.trim(),tcle:$('#cTcle').checked,fotos:{},q:{},criado:agora(),por:auth.currentUser.email};
 try{if(!navigator.onLine)throw new Error('offline');
 /* reserva o código e grava nome e ficha de uma vez: dois PCs nunca ficam com o mesmo código */
 await runTransaction(db,async t=>{let c=n;for(;;c++){code='CP-'+String(c).padStart(3,'0');if(!(await t.get(doc(db,'criancas',code))).exists()&&!(await t.get(doc(db,'chave',code))).exists())break}
 t.set(doc(db,'chave',code),{code,...pes});t.set(doc(db,'criancas',code),{code,...dad})});
-forcaNovo=false;$('#cOk').textContent=`Cadastrado: ${code}. Já aparece no celular.`;novoC=code;$('#cIrP').classList.remove('hide');['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
+forcaNovo=false;$('#cOk').textContent=`Cadastrado: ${code}. Já aparece no celular.`;['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
 catch(err){$('#cOk').textContent='Não salvou: '+erroTxt(err)}btn.disabled=false});
 $('#busca').addEventListener('input',rCad);
 

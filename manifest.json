@@ -16,7 +16,6 @@
     {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml"}
   ],
   "shortcuts": [
-    {"name": "Fotografar criança", "short_name": "Fotos", "url": "./#captura", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
-    {"name": "Cadastrar criança", "short_name": "Cadastro", "url": "./#cadastro", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
+    {"name": "Fotografar criança", "short_name": "Fotos", "url": "./#captura", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
   ]
 }
