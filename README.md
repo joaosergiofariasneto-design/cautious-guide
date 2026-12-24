@@ -8,3 +8,7 @@ Dados no Firebase (projeto sorriso-saudavel-528ce). Usar só dados de teste.
 O site é instalável: no Chrome do celular, abrir o endereço e tocar em "Instalar o app neste aparelho" (ou menu ⋮ > Instalar app). Depois da primeira abertura com internet, o app abre também sem sinal.
 
 Ao mudar qualquer arquivo do app, aumente `VERSAO` em `sw.js`; sem isso, os aparelhos continuam com a versão antiga.
+
+## Cópia de segurança
+
+Aba 5. Equipe (só administrador) > "Baixar cópia de segurança". Baixa dois arquivos para o computador: DADOS (só com o código) e NOMES (confidencial). Nunca coloque esses arquivos neste repositório. "Recuperar o que falta" põe de volta só o que não está mais na nuvem.
