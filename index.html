@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#0b6f6c">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head><body>
 <header><div class="w">
 <div class="mob"><button type="button" class="s hide" id="mIni">‹ Início</button><button type="button" class="s hide" id="mMenu" aria-expanded="false" aria-controls="nav">Menu</button></div>
@@ -195,8 +195,9 @@
 <video id="vid" playsinline muted autoplay></video>
 <img id="prev" class="prev hide" alt="Foto capturada">
 <svg id="guia" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
-<div class="top"><p id="camN"></p><h2 id="camT"></h2><p id="camP"></p></div>
-<p class="q" id="camQ"></p>
+<div class="top"><div><ol id="camPts" aria-hidden="true"></ol><p id="camN"></p><h2 id="camT"></h2><p id="camP"></p></div><button type="button" id="camMini" aria-label="Ver a posição da foto"></button></div>
+<p class="q" id="camQ" role="status"></p>
+<div id="camIntro" class="hide"><p id="ciN"></p><h2 id="ciT"></h2><div class="des"><div id="ciOnde"></div><div id="ciBoca"></div></div><p id="ciP"></p><button type="button" id="ciOk">Começar</button></div>
 </div>
 <div class="bar" id="barLive">
 <button type="button" class="s" id="camFecha">Fechar</button>
@@ -211,5 +212,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body></html>
