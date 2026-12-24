@@ -30,7 +30,9 @@ if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Err
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
 let K=[],PEND=new Set(),CH={},ready=false,unsub=[],EU=null,EQ=[];
-const VIEWS=['cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['cadastro','captura','laudo','banco']};
+const VIEWS=['inicio','cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco']};
+/* aba aberta; sem endereço, o celular começa no Início e o PC no Cadastro */
+const vista=()=>{const h=(location.hash||'').slice(1);return pode(h)?h:matchMedia('(max-width:860px)').matches?'inicio':'cadastro'};
 const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
 const croTxt=u=>u&&u.cro?`CRO-${(u.uf||'PE').toUpperCase()} ${u.cro}`:'';
 const euNome=()=>EU?EU.nome:auth.currentUser.email;
@@ -69,7 +71,7 @@ $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').t
 try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').textContent=/popup-closed|cancelled-popup/.test(c)?'A janela do Google foi fechada antes de terminar. Toque em Entrar de novo.':/popup-blocked/.test(c)?'O navegador bloqueou a janela do Google. Permita pop-ups para este site e toque em Entrar de novo.':semRede(err)||/network/.test(c)?'Sem internet. Tente de novo quando o sinal voltar.':'Não entrou: '+(c||err.message)}});
 $('#btnSair').addEventListener('click',()=>signOut(auth));
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();avisaPend();ready=false;
-const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
+const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
 if(!on){EU=null;VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
 async function iniciaSessao(u){const em=u.email.toLowerCase();
@@ -88,12 +90,26 @@ rota()}
 function avisaPend(){const n=PEND.size;$('#pend').classList.toggle('hide',!n);$('#pend').textContent=n?`${n} cadastro(s) com fotos ou dados guardados só neste aparelho, esperando internet. O envio é automático: deixe esta página aberta e não limpe os dados do navegador.`:''}
 
 /* rotas */
-function rota(){if(!auth.currentUser||!EU)return;const h=(location.hash||'').slice(1);const v=pode(h)?h:(PERM[EU.perfil]||['captura'])[0];
+function rota(){if(!auth.currentUser||!EU)return;const v=vista();menuCel(false);$('#mIni').classList.toggle('hide',v=='inicio');
 VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
-if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='equipe')rEquipe()}
-function refresh(){if(!EU)return;const v=(location.hash||'#cadastro').slice(1);if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='equipe')rEquipe()}
+function refresh(){if(!EU)return;const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
+/* no celular as abas ficam atrás do botão Menu (style.css esconde a barra em telas estreitas) */
+function menuCel(a){$('#nav').classList.toggle('aberto',a);$('#mMenu').setAttribute('aria-expanded',a)}
+$('#mMenu').addEventListener('click',()=>menuCel(!$('#nav').classList.contains('aberto')));
+$('#nav').addEventListener('click',e=>{if(e.target.closest('a'))menuCel(false)});
+$('#mIni').addEventListener('click',()=>{location.hash='inicio'});
+
+/* início: o que fazer agora, pensado para o celular */
+function irFotos(c){curC=c;if(location.hash=='#captura')rota();else location.hash='captura'}
+function rIni(){$('#iOla').textContent='Olá, '+(String(euNome()).trim().split(/\s+/)[0]||'');
+const and=K.filter(k=>!k.enviado&&!assinada(k)&&nFotos(k)),falta=K.filter(k=>!k.enviado&&!k.laudo&&!nFotos(k)).length;
+$('#iRes').textContent=ready?(falta?`${falta} ${falta>1?'crianças esperam':'criança espera'} as fotos.`:'Nenhuma criança esperando fotos.'):'Carregando da nuvem…';
+$('#iCont').innerHTML=and.length?`<h3>Continuar de onde parou</h3><div class="clist">${and.slice(-3).reverse().map(k=>`<button type="button" data-c="${esc(k.code)}"><b>${esc(nome(k))}</b><span class="msg">${esc(k.serie)} ${esc(k.turma)} · ${nFotos(k)}/5 fotos${PEND.has(k.code)?' · esperando internet':''}</span></button>`).join('')}</div>`:'';
+document.querySelectorAll('#iCont button').forEach(x=>x.addEventListener('click',()=>irFotos(x.dataset.c)))}
+$('#iFoto').addEventListener('click',()=>{$('#capBusca').value='';irFotos('')});
 
 /* cadastro */
 function rCad(){const b=norm($('#busca').value.trim());
@@ -161,9 +177,10 @@ document.querySelectorAll('#shots button').forEach(b=>b.addEventListener('click'
 FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])poeFoto($('#ph-'+f.k),cur.code,f)});$('#btnCam').classList.toggle('hide',fim);
 const n=nFotos(cur),ruins=FOTOS.filter(f=>cur.q&&cur.q[f.k]&&!cur.q[f.k].ok).length;
 $('#capStatus').textContent=`${n} de 5 fotos `+(PEND.has(cur.code)?'guardadas neste aparelho, esperando internet para subir.':'na nuvem.')+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'')+(fim?' Laudo já assinado: para novas fotos, registre uma nova visita.':'');
-$('#btnEnviar').disabled=!(n==5&&cur.tcle)||!!cur.enviado}
+$('#btnEnviar').disabled=!(n==5&&cur.tcle)||!!cur.enviado;$('#btnEnviar').classList.toggle('hide',!!cur.enviado);$('#capProxP').classList.toggle('hide',!cur.enviado)}
 $('#capBusca').addEventListener('input',rCapLista);
 $('#btnTroca').addEventListener('click',()=>{curC='';$('#capBusca').value='';abreCap();$('#capBusca').focus()});
+$('#capProx').addEventListener('click',()=>{$('#capBusca').value='';irFotos('');scrollTo(0,0)});
 $('#tcle').addEventListener('change',()=>put(curC,{tcle:$('#tcle').checked}));
 $('#btnEnviar').addEventListener('click',()=>{$('#btnEnviar').disabled=true;put(curC,{enviado:agora()})});
 $('#btnCam').addEventListener('click',()=>{const cur=kid(curC);if(!cur)return;abreCam(Math.max(0,FOTOS.findIndex(f=>!(cur.fotos&&cur.fotos[f.k]))))});
