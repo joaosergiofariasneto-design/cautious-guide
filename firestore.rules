@@ -18,13 +18,18 @@ service cloud.firestore {
         eu().ativo != false;
     }
     function ativo() { return dono() || cadastrado(); }
-    function admin() { return dono() || (cadastrado() && eu().perfil == 'admin'); }
-    function dentista() { return admin() || (cadastrado() && eu().perfil == 'dentista'); }
+    // Administrador é um só: o dono. O perfil gravado na ficha não dá esse poder a mais ninguém
+    function admin() { return dono(); }
+    function dentista() { return dono() || (cadastrado() && eu().perfil in ['dentista', 'admin']); }
 
-    // Equipe: todos da equipe leem; só administrador cadastra e muda perfis
+    // Equipe: todos da equipe leem; só o dono cadastra, bloqueia e muda perfis.
+    // Nem ele consegue criar um segundo administrador ou se bloquear por engano
     match /usuarios/{email} {
       allow read: if ativo();
-      allow write: if admin();
+      allow create, update: if dono() && (email == request.auth.token.email.lower()
+        ? request.resource.data.perfil == 'admin' && request.resource.data.get('ativo', true) != false
+        : request.resource.data.perfil == 'dentista');
+      allow delete: if dono() && email != request.auth.token.email.lower();
     }
     // Laudos assinados guardados por visita: só dentista ou administrador grava
     match /visitas/{id} {

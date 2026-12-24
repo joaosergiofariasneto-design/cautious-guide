@@ -1,6 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
+import * as trava from './trava.js?v=1';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
@@ -71,19 +72,25 @@ const nomeK=k=>CH[k.code]?norm(CH[k.code].nome+' '+CH[k.code].sob).replace(/\s+/
 $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='';const pr=new GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
 try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').textContent=/popup-closed|cancelled-popup/.test(c)?'A janela do Google foi fechada antes de terminar. Toque em Entrar de novo.':/popup-blocked/.test(c)?'O navegador bloqueou a janela do Google. Permita pop-ups para este site e toque em Entrar de novo.':semRede(err)||/network/.test(c)?'Sem internet. Tente de novo quando o sinal voltar.':'Não entrou: '+(c||err.message)}});
 $('#btnSair').addEventListener('click',()=>signOut(auth));
+$('#btnTrava').addEventListener('click',trava.bloqueia);$('#btnPin').addEventListener('click',trava.trocaPin);
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();avisaPend();ready=false;
-const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
-if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
+const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');['#btnSair','#btnTrava','#btnPin'].forEach(s=>$(s).classList.toggle('hide',!on));$('#quem').textContent=on?'Conectado: '+u.email:'';
+if(!on){EU=null;trava.saiu();lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
+trava.entrou(u.email.toLowerCase(),{pendentes:()=>PEND.size,ocupado:()=>!!stream,sair:()=>signOut(auth)});
 iniciaSessao(u)});
+/* bloqueado na equipe: some tudo da tela, mesmo com o app já aberto */
+function semAcesso(em){unsub.forEach(f=>f());unsub=[];K=[];CH={};EQ=[];EU=null;L=null;lcC='';ready=false;if(!$('#cam').classList.contains('hide'))fechaCam();$('#dlg').close();const pa=$('#printArea');if(pa)pa.remove();['#lBox','#bBox','#bGal','#shots','#capQuem'].forEach(s=>$(s).innerHTML='');
+$('#nav').classList.add('hide');$('#mMenu').classList.add('hide');$('#mIni').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail não está liberado na equipe. Só o administrador pode liberar '+em+', na aba Equipe.')}
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
 catch(e){EU=null;if(semRede(e)){$('#nav').classList.add('hide');flash('Sem internet para conferir o seu acesso. Quando o sinal voltar, recarregue a página.');return}}
-if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail ainda não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.');return}
+if(auth.currentUser!==u)return;if(!EU||EU.ativo===false){semAcesso(em);return}
+trava.conhece(EU);
 $('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista'}[EU.perfil]||EU.perfil)+')';
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
-unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
+unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me){if(me.ativo===false){semAcesso(em);return}EU=me;trava.conhece(me)}if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{if(e.code=='permission-denied')semAcesso(em)}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('');setTimeout(()=>rodaAuto(false),5000)}refresh()};let ga=0,gb=0;
-unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
+unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>e.code=='permission-denied'?semAcesso(em):flash('Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
 rota()}
 
@@ -339,13 +346,15 @@ $('#dlgX').addEventListener('click',()=>$('#dlg').close());
 /* equipe */
 let eAssUrl='';
 function rEquipe(){if(!pode('equipe'))return;const nm={admin:'Administrador',dentista:'Dentista'};
-$('#tEq').innerHTML=EQ.slice().sort((a,b)=>(a.nome||'').localeCompare(b.nome||'')).map(u=>`<tr><td>${esc(u.nome)}<br><span class="msg">${esc(u.email)}</span></td><td>${nm[u.perfil]||esc(u.perfil)}</td><td>${esc(croTxt(u)||'-')}</td><td><span class="tag ${u.ativo===false?'t0':'t2'}">${u.ativo===false?'Inativo':'Ativo'}</span></td><td><button type="button" class="s" data-ed="${esc(u.email)}">Editar</button> ${u.email==auth.currentUser.email.toLowerCase()?'':`<button type="button" class="s" data-at="${esc(u.email)}">${u.ativo===false?'Ativar':'Desativar'}</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="msg">Ninguém cadastrado.</td></tr>';
-document.querySelectorAll('#tEq [data-ed]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.ed);if(!u)return;$('#eNome').value=u.nome||'';$('#eEmail').value=u.email;$('#eEmail').disabled=true;$('#ePerfil').value=u.perfil;$('#eCro').value=u.cro||'';$('#eUf').value=u.uf||'PE';eAssUrl=u.assinatura||'';$('#eAssV').innerHTML=eAssUrl?`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`:'';$('#eMsg').textContent='';$('#eNome').focus()}));
-document.querySelectorAll('#tEq [data-at]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.at);if(u)updateDoc(doc(db,'usuarios',u.email),{ativo:u.ativo===false}).catch(e=>flash('Erro: '+e.message))}))}
+$('#tEq').innerHTML=EQ.slice().sort((a,b)=>(a.nome||'').localeCompare(b.nome||'')).map(u=>`<tr><td>${esc(u.nome)}<br><span class="msg">${esc(u.email)}</span></td><td>${nm[u.perfil]||esc(u.perfil)}</td><td>${esc(croTxt(u)||'-')}</td><td><span class="tag ${u.ativo===false?'t0':'t2'}">${u.ativo===false?'Inativo':'Ativo'}</span></td><td><button type="button" class="s" data-ed="${esc(u.email)}">Editar</button> ${u.email==auth.currentUser.email.toLowerCase()?'':`<button type="button" class="s" data-at="${esc(u.email)}">${u.ativo===false?'Ativar':'Desativar'}</button>`} ${u.ativo===false?'':`<button type="button" class="s" data-pin="${esc(u.email)}">Liberar novo PIN</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="msg">Ninguém cadastrado.</td></tr>';
+document.querySelectorAll('#tEq [data-ed]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.ed);if(!u)return;$('#eNome').value=u.nome||'';$('#eEmail').value=u.email;$('#eEmail').disabled=true;$('#eCro').value=u.cro||'';$('#eUf').value=u.uf||'PE';eAssUrl=u.assinatura||'';$('#eAssV').innerHTML=eAssUrl?`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`:'';$('#eMsg').textContent='';$('#eNome').focus()}));
+document.querySelectorAll('#tEq [data-at]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.at);if(u)updateDoc(doc(db,'usuarios',u.email),{ativo:u.ativo===false}).catch(e=>flash('Erro: '+e.message))}));
+/* PIN esquecido: quem está bloqueado ganha 1 hora para criar outro, no próprio aparelho */
+document.querySelectorAll('#tEq [data-pin]').forEach(b=>b.addEventListener('click',()=>{const u=EQ.find(x=>x.email==b.dataset.pin);if(u)updateDoc(doc(db,'usuarios',u.email),{novoPin:Date.now()}).then(()=>{$('#eqMsg').textContent=`PIN novo liberado para ${u.nome} por 1 hora. No aparelho bloqueado, com internet, a tela para criar o PIN aparece sozinha.`}).catch(e=>flash('Erro: '+e.message))}))}
 function limpaEq(){$('#fEq').reset();$('#eEmail').disabled=false;eAssUrl='';$('#eAssV').innerHTML='';$('#eMsg').textContent=''}
 $('#eLimpa').addEventListener('click',limpaEq);
 $('#eAss').addEventListener('change',()=>{const f=$('#eAss').files[0];if(!f)return;const im=new Image();im.onload=()=>{const W=500,sc=Math.min(1,W/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);eAssUrl=c.toDataURL('image/jpeg',.85);$('#eAssV').innerHTML=`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`;URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f)});
-$('#fEq').addEventListener('submit',async e=>{e.preventDefault();const em=$('#eEmail').value.trim().toLowerCase(),p=$('#ePerfil').value,cro=$('#eCro').value.replace(/\D/g,'');
+$('#fEq').addEventListener('submit',async e=>{e.preventDefault();const em=$('#eEmail').value.trim().toLowerCase(),p=em==auth.currentUser.email.toLowerCase()?'admin':'dentista',cro=$('#eCro').value.replace(/\D/g,'');
 if(p=='dentista'&&cro.length<3){$('#eMsg').textContent='Dentista precisa do número do CRO.';return}
 const old=EQ.find(x=>x.email==em)||{};const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
 try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';flash('Salvo: '+u.nome)}catch(err){$('#eMsg').textContent='Não salvou: '+err.message}});
