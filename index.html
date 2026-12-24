@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#0b6f6c">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head><body>
 <header><div class="w">
 <div class="mob"><button type="button" class="s hide" id="mIni">‹ Início</button><button type="button" class="s hide" id="mMenu" aria-expanded="false" aria-controls="nav">Menu</button></div>
@@ -153,7 +153,7 @@
 <p class="msg">Só entra no app quem está cadastrado aqui e ativo. Cada um entra com a própria conta Google.</p>
 <label for="eNome">Nome completo</label><input id="eNome" required>
 <label for="eEmail">E-mail Google</label><input id="eEmail" type="email" required placeholder="nome@gmail.com">
-<label for="ePerfil">Perfil</label><select id="ePerfil"><option value="dentista">Dentista (cadastra, tira fotos, revisa e assina laudos)</option><option value="admin">Administrador (tudo, inclusive esta aba)</option></select>
+<p class="msg">Todos entram como Dentista: cadastram, tiram fotos, revisam e assinam laudos. Administrador é só a conta dona do app.</p>
 <div class="row"><div><label for="eCro">Número do CRO</label><input id="eCro" inputmode="numeric" placeholder="00000"></div><div><label for="eUf">UF do CRO</label><input id="eUf" maxlength="2" value="PE"></div></div>
 <label for="eAss">Imagem da assinatura (opcional, foto da assinatura em papel branco)</label><input type="file" id="eAss" accept="image/*">
 <div id="eAssV"></div>
@@ -163,6 +163,7 @@
 <div class="pn">
 <h2>Equipe</h2>
 <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Perfil</th><th>CRO</th><th>Situação</th><th></th></tr></thead><tbody id="tEq"></tbody></table></div>
+<p id="eqMsg" class="msg" role="status"></p>
 <p class="msg">Dentista precisa de CRO para assinar. O laudo impresso sai com o nome, o CRO e a assinatura de quem assinou.</p>
 </div>
 </div>
@@ -209,7 +210,24 @@
 </div>
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
-<footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
+<div id="trava" class="trava hide" role="dialog" aria-modal="true" aria-labelledby="trT">
+<div class="trc">
+<h2 id="trT"></h2>
+<p id="trP"></p>
+<form id="trF" autocomplete="off">
+<label for="trPin">PIN (4 a 6 números)</label><input id="trPin" class="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+<div id="trRe"><label for="trPin2">Repita o PIN</label><input id="trPin2" class="pin" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+<button id="trOk"></button>
+</form>
+<p id="trMsg" class="warn" role="alert"></p>
+<button type="button" class="s" id="trDig"></button>
+<button type="button" class="s" id="trPula">Agora não</button>
+<button type="button" class="s" id="trVolta">Voltar</button>
+<div id="trRodape"><button type="button" class="lk" id="trEsqB">Esqueci o PIN</button><button type="button" class="lk" id="trConta">Entrar com outra conta</button></div>
+<p id="trEsq" class="msg">Peça ao administrador: na aba 5. Equipe, ele toca em "Liberar novo PIN" no seu nome. Com internet, a tela para criar outro PIN aparece aqui sozinha. Não apague os dados do app: fotos que esperam internet se perderiam.</p>
+</div>
+</div>
+<footer><div class="w rod"><span id="quem"></span><span class="rbt"><button type="button" class="s hide" id="btnTrava">Bloquear agora</button> <button type="button" class="s hide" id="btnPin">Trocar PIN</button> <button type="button" class="s hide" id="btnSair">Sair</button></span></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body></html>
