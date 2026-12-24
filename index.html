@@ -4,6 +4,8 @@
 <meta name="robots" content="noindex">
 <title>Sorriso Saudável: rotina de triagem</title>
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#141210">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=5">
@@ -20,6 +22,8 @@
 <a href="#equipe">5. Equipe<small>administrador</small></a>
 </nav></div></header>
 <main class="w">
+<p id="novaV" class="pn hide" role="status">Há uma versão nova do app. <button type="button" class="s" id="btnNova">Atualizar agora</button></p>
+<p><button type="button" class="s hide" id="btnInst">Instalar o app neste aparelho</button></p>
 <p id="banner" class="pn warn hide"></p>
 <p id="pend" class="pn warn hide" role="status"></p>
 
@@ -159,5 +163,6 @@
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
+<script type="module" src="instalar.js"></script>
 <script type="module" src="app.js?v=16"></script>
 </body></html>
