@@ -1,4 +1,5 @@
 import { firebaseConfig } from './config.js';
+import { boca, onde } from './posicoes.js';
 import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
@@ -7,10 +8,10 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 
 const FOTOS=[
 {k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
-{k:'latd',t:'Lateral direita',g:'Capture o lado direito',p:'Dentes fechados. Puxe o afastador do lado direito da criança e mostre do canino ao último molar.',s:'lado'},
-{k:'late',t:'Lateral esquerda',g:'Capture o lado esquerdo',p:'Dentes fechados. Puxe o afastador do lado esquerdo da criança e mostre do canino ao último molar.',s:'lado'},
-{k:'ocs',t:'Oclusal superior',g:'Capture os dentes superiores',p:'Cabeça para trás, boca bem aberta. Mostre a arcada de cima inteira, de um lado ao outro.',s:'arco'},
-{k:'oci',t:'Oclusal inferior',g:'Capture os dentes inferiores',p:'Queixo para baixo, boca bem aberta, língua para trás. Mostre a arcada de baixo inteira.',s:'arcoi'}];
+{k:'latd',t:'Lateral direita',g:'Capture o lado direito',p:'Lado direito da criança, à sua esquerda. Dentes fechados. Puxe o afastador e mostre do canino ao último molar.',s:'lado'},
+{k:'late',t:'Lateral esquerda',g:'Capture o lado esquerdo',p:'Lado esquerdo da criança, à sua direita. Dentes fechados. Puxe o afastador e mostre do canino ao último molar.',s:'lado'},
+{k:'ocs',t:'Oclusal superior',g:'Capture os dentes superiores',p:'Cabeça para trás, boca bem aberta. Com o espelho, mostre a arcada de cima inteira.',s:'arco'},
+{k:'oci',t:'Oclusal inferior',g:'Capture os dentes inferiores',p:'Queixo para baixo, boca bem aberta, língua para trás. Com o espelho, mostre a arcada de baixo inteira.',s:'arcoi'}];
 const GUIA={frente:'<ellipse cx="50" cy="50" rx="40" ry="17" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/><line x1="10" y1="50" x2="90" y2="50" stroke="#fff8" stroke-width=".3"/>',
 lado:'<ellipse cx="50" cy="50" rx="38" ry="18" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/>',
 arco:'<path d="M15 78 C15 20 85 20 85 78" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>',
@@ -171,13 +172,15 @@ const thKey=(c,k)=>{const cr=kid(c)||{};return[c,'V'+(cr.visita||1),k,((cr.fotos
 async function thumb(c,k){const key=thKey(c,k);if(thumbs[key])return thumbs[key];const vn=(kid(c)||{}).visita||1;let s=await getDoc(doc(db,'banco',`${c}_V${vn}_${k}`));if(!s.exists()&&vn==1)s=await getDoc(doc(db,'fotos',c+'_'+k));if(!s.exists())return'';return thumbs[key]=s.data().img}
 /* põe a foto no quadro onde foi pedida; se a tela mudou de criança no meio do caminho, descarta */
 function poeFoto(p,c,f,zoomOn){if(!p)return;thumb(c,f.k).then(u=>{if(!p.isConnected)return;if(!u){p.textContent='foto não encontrada';return}const im=new Image();im.src=u;im.alt=f.t;if(zoomOn){im.dataset.z='';zoom(im);p.replaceWith(im)}else p.replaceChildren(im)}).catch(()=>{if(p.isConnected)p.innerHTML='<span class="warn">Não carregou. Confira a internet.</span>'})}
+const temFoto=(k,f)=>!!(k&&k.fotos&&k.fotos[f.k]);
 const assinada=k=>!!(k.laudo&&k.laudo.assinado);
 function desenhaShots(){const cur=kid(curC);if(!cur)return;const fim=assinada(cur);$('#tcle').checked=!!cur.tcle;
-$('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':'<span class="msg">sem foto</span>'}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}${fim?'':`<button type="button" class="s" data-i="${i}">${o?'Refazer':'Fotografar'}</button>`}</div>`}).join('');
+const falta=FOTOS.findIndex(f=>!temFoto(cur,f));
+$('#shots').innerHTML=FOTOS.map((f,i)=>{const o=cur.fotos&&cur.fotos[f.k],q=cur.q&&cur.q[f.k];return`<div class="shot${i==falta&&!fim?' agora':''}"><b>${i+1}. ${f.t}</b><div class="ph" id="ph-${f.k}">${o?'<span class="msg">carregando…</span>':boca(f)}</div>${q?`<span class="q" style="color:${q.ok?'var(--ok)':'var(--ac)'}">${esc(q.txt)}</span>`:''}${o?`<span class="msg">${esc(o.quando||'')}</span>`:''}${fim?'':o?`<button type="button" class="s" data-i="${i}">Refazer</button>`:`<span class="msg">${i==falta?'Esta é a próxima':'Falta'}</span>`}</div>`}).join('');
 document.querySelectorAll('#shots button').forEach(b=>b.addEventListener('click',()=>abreCam(+b.dataset.i)));
-FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])poeFoto($('#ph-'+f.k),cur.code,f)});$('#btnCam').classList.toggle('hide',fim);
+FOTOS.forEach(f=>{if(cur.fotos&&cur.fotos[f.k])poeFoto($('#ph-'+f.k),cur.code,f)});$('#btnCam').classList.toggle('hide',fim||falta<0);$('#btnCam').textContent=nFotos(cur)?`Continuar: foto ${falta+1} de 5`:'Abrir câmera e fotografar';
 const n=nFotos(cur),ruins=FOTOS.filter(f=>cur.q&&cur.q[f.k]&&!cur.q[f.k].ok).length;
-$('#capStatus').textContent=`${n} de 5 fotos `+(PEND.has(cur.code)?'guardadas neste aparelho, esperando internet para subir.':'na nuvem.')+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'')+(fim?' Laudo já assinado: para novas fotos, registre uma nova visita.':'');
+$('#capStatus').textContent=`${n} de 5 fotos `+(PEND.has(cur.code)?'guardadas neste aparelho, esperando internet para subir.':'na nuvem.')+(ruins?` ${ruins} com aviso de qualidade: o ideal é refazer.`:'')+(cur.tcle?'':' Falta marcar o termo de consentimento.')+(n==5&&cur.tcle&&!cur.enviado?' Confira e toque em "Concluir e enviar para laudo".':'')+(cur.enviado?` Enviado para laudo em ${cur.enviado}.`:'')+(fim?' Laudo já assinado: para novas fotos, registre uma nova visita.':'');
 $('#btnEnviar').disabled=!(n==5&&cur.tcle)||!!cur.enviado;$('#btnEnviar').classList.toggle('hide',!!cur.enviado);$('#capProxP').classList.toggle('hide',!cur.enviado)}
 $('#capBusca').addEventListener('input',rCapLista);
 $('#btnTroca').addEventListener('click',()=>{curC='';$('#capBusca').value='';abreCap();$('#capBusca').focus()});
@@ -186,41 +189,68 @@ $('#tcle').addEventListener('change',()=>put(curC,{tcle:$('#tcle').checked}));
 $('#btnEnviar').addEventListener('click',()=>{$('#btnEnviar').disabled=true;put(curC,{enviado:agora()})});
 $('#btnCam').addEventListener('click',()=>{const cur=kid(curC);if(!cur)return;abreCam(Math.max(0,FOTOS.findIndex(f=>!(cur.fotos&&cur.fotos[f.k]))))});
 
-/* câmera ao vivo */
-let stream=null,gi=0,shot=null,luz=false;
+/* câmera ao vivo: a ordem é sempre a mesma e o app passa sozinho para a próxima foto que falta */
+let stream=null,gi=0,shot=null,luz=false,autoT=0,introT=0,salvando=false;
+const camAberta=()=>!$('#cam').classList.contains('hide');
+/* próxima foto que falta depois da posição i; no fim, volta para as que ficaram para trás. -1 = nenhuma */
+function proxima(i,tem){for(let n=1;n<=FOTOS.length;n++){const j=(i+n)%FOTOS.length;if(!tem(FOTOS[j]))return j}return-1}
+const erroCam=e=>({NotAllowedError:'A câmera está bloqueada para este app. Libere em Configurações do celular, Aplicativos, Chrome, Permissões, Câmera, e abra de novo.',NotReadableError:'A câmera está em uso por outro aplicativo. Feche o outro aplicativo e tente de novo.',NotFoundError:'Este aparelho não tem câmera disponível.'}[e&&e.name]||'Não consegui abrir a câmera. Feche e tente de novo.');
+function avisoCam(t,cor){$('#camQ').style.color=cor||'#fff';$('#camQ').textContent=t}
+async function ligaCam(){if(stream&&stream.getVideoTracks().some(t=>t.readyState=='live'))return true;
+if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;luz=false;
+let s;try{s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})}
+catch(e){fimIntro();avisoCam(erroCam(e),'#ffb3a3');return false}
+if(!camAberta()){s.getTracks().forEach(t=>t.stop());return false}
+stream=s;$('#vid').srcObject=s;const tr=s.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};$('#camLuz').classList.toggle('hide',!cap.torch);if(!shot)avisoCam('');return true}
 async function abreCam(i){const cur=kid(curC);if(!cur||assinada(cur))return;if(!cur.tcle){$('#capStatus').textContent='Marque primeiro o termo de consentimento.';return}gi=i;$('#cam').classList.remove('hide');document.body.style.overflow='hidden';
-if(!stream){try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});$('#vid').srcObject=stream}
-catch(e){$('#camQ').textContent='Não consegui abrir a câmera. Permita o acesso à câmera para este site nas configurações do navegador.';return}}
-const tr=stream.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};$('#camLuz').classList.toggle('hide',!cap.torch);
-camStep()}
-function camStep(){const cur=kid(curC),f=FOTOS[gi];shot=null;$('#prev').classList.add('hide');$('#vid').classList.remove('hide');$('#barLive').classList.remove('hide');$('#barPrev').classList.add('hide');
-$('#camN').textContent=`${cur.code} · Foto ${gi+1} de 5`;$('#camT').textContent=f.g;$('#camP').textContent=f.p;$('#guia').innerHTML=GUIA[f.s];$('#camQ').textContent=''}
-function fechaCam(){clearTimeout(autoT);$('#cam').classList.add('hide');document.body.style.overflow='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;luz=false}desenhaShots()}
+/* o botão Voltar do celular fecha a câmera em vez de sair do app */
+if(!(history.state&&history.state.cam))history.pushState({cam:1},'');
+camStep();await ligaCam()}
+addEventListener('popstate',()=>{if(camAberta()&&!(history.state&&history.state.cam))fechaCam()});
+/* celular bloqueou a tela ou trocou de app: a câmera pode morrer e precisa ser ligada de novo */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&camAberta())ligaCam().then(ok=>{if(ok)$('#vid').play().catch(()=>{})})});
+function camStep(){const cur=kid(curC),f=FOTOS[gi];if(!cur)return fechaCam();clearTimeout(autoT);shot=null;$('#prev').classList.add('hide');$('#barLive').classList.remove('hide');$('#barPrev').classList.add('hide');
+$('#camN').textContent=`${cur.code} · Foto ${gi+1} de 5`;$('#camT').textContent=f.t;$('#camP').textContent=f.p;$('#guia').innerHTML=GUIA[f.s];avisoCam('');
+$('#camPts').innerHTML=FOTOS.map((g,j)=>`<li class="${j==gi?'agora':temFoto(cur,g)?'feita':''}"></li>`).join('');$('#camMini').innerHTML=boca(f);
+$('#vid').play().catch(()=>{});camIntro(true)}
+/* cartão com o desenho da posição: some sozinho e volta ao tocar no desenho pequeno */
+function camIntro(auto){const f=FOTOS[gi];clearTimeout(introT);$('#ciN').textContent=`Foto ${gi+1} de 5`;$('#ciT').textContent=f.t;$('#ciP').textContent=f.p;$('#ciOnde').innerHTML=onde(f);$('#ciBoca').innerHTML=boca(f);$('#camIntro').classList.remove('hide');if(auto)introT=setTimeout(fimIntro,4000)}
+function fimIntro(){clearTimeout(introT);$('#camIntro').classList.add('hide')}
+$('#camIntro').addEventListener('click',fimIntro);
+$('#camMini').addEventListener('click',()=>{if(!shot)camIntro(false)});
+function fechaCam(){clearTimeout(autoT);fimIntro();shot=null;$('#cam').classList.add('hide');document.body.style.overflow='';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;luz=false}if(history.state&&history.state.cam)history.back();desenhaShots()}
 $('#camFecha').addEventListener('click',fechaCam);
 $('#camLuz').addEventListener('click',async()=>{try{luz=!luz;await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:luz}]})}catch(e){}});
-$('#camShot').addEventListener('click',()=>{const v=$('#vid');if(!v.videoWidth)return;const W=1600,sc=Math.min(1,W/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);
-const q=qualidade(c),quando=agora(),cur=kid(curC);
+$('#camShot').addEventListener('click',()=>{const v=$('#vid'),cur=kid(curC);if(!cur)return;
+/* com o desenho na frente, o primeiro toque só mostra a câmera: ninguém fotografa sem ver */
+if(!$('#camIntro').classList.contains('hide')){fimIntro();return}
+if(!stream||!v.videoWidth){avisoCam('Abrindo a câmera…');ligaCam();return}
+const W=1600,sc=Math.min(1,W/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');c.width=Math.round(v.videoWidth*sc);c.height=Math.round(v.videoHeight*sc);const x=c.getContext('2d');x.drawImage(v,0,0,c.width,c.height);
+const q=qualidade(c),quando=agora();
 const fs=Math.round(c.width/45);x.font=`600 ${fs}px sans-serif`;const txt=`${cur.code} · ${quando}`;const tw=x.measureText(txt).width;x.fillStyle='#0009';x.fillRect(c.width-tw-fs*1.2,c.height-fs*1.9,tw+fs*1.2,fs*1.9);x.fillStyle='#fff';x.fillText(txt,c.width-tw-fs*.6,c.height-fs*.6);
-let url=c.toDataURL('image/jpeg',.8);if(url.length>900000)url=c.toDataURL('image/jpeg',.6);
-shot={url,q,quando};$('#prev').src=url;$('#prev').classList.remove('hide');$('#vid').classList.add('hide');$('#barLive').classList.add('hide');$('#barPrev').classList.remove('hide');
-$('#camQ').textContent=q.ok?q.txt+' Passando para a próxima…':q.txt;$('#camQ').style.color=q.ok?'#7fd18b':'#ff8a73';
-clearTimeout(autoT);if(q.ok){const sh=shot;autoT=setTimeout(()=>{if(shot===sh)$('#camUsa').click()},1300)}});
-let autoT=0;
-$('#camRefaz').addEventListener('click',()=>{clearTimeout(autoT);camStep()});
-$('#camUsa').addEventListener('click',async()=>{if(!shot)return;clearTimeout(autoT);const c=curC,f=FOTOS[gi],cur=kid(c);$('#camUsa').disabled=$('#camRefaz').disabled=true;$('#camQ').textContent='Salvando a foto…';
-const livre=()=>{$('#camUsa').disabled=$('#camRefaz').disabled=false};
+let url='';for(const nq of[.8,.6,.45,.3]){url=c.toDataURL('image/jpeg',nq);if(url.length<=900000)break}
+shot={url,q,quando};$('#prev').src=url;$('#prev').classList.remove('hide');$('#barLive').classList.add('hide');$('#barPrev').classList.remove('hide');
+const p=proxima(gi,g=>g.k==FOTOS[gi].k||temFoto(cur,g)),seg=p<0?'Terminando':'Próxima: '+FOTOS[p].t;$('#camUsa').textContent=p<0?'Usar e terminar':'Usar e ir para a próxima';
+/* boa: segue logo. Talvez tremida: dá tempo de refazer e segue com o aviso gravado. Escura ou estourada: espera a escolha */
+avisoCam(q.ok?`${q.txt} ${seg}…`:q.segue?`${q.txt} Se ficou boa, espere. ${seg}…`:q.txt,q.ok?'#7fd18b':'#ffb3a3');
+const espera=q.ok?1300:q.segue?5000:0,sh=shot;clearTimeout(autoT);if(espera)autoT=setTimeout(()=>{if(shot===sh)usaFoto()},espera)});
+$('#camRefaz').addEventListener('click',()=>{camStep();fimIntro()});
+$('#camUsa').addEventListener('click',usaFoto);
+async function usaFoto(){if(!shot||salvando)return;clearTimeout(autoT);const c=curC,f=FOTOS[gi],cur=kid(c),sh=shot;if(!cur)return fechaCam();salvando=true;$('#camUsa').disabled=$('#camRefaz').disabled=true;avisoCam('Salvando a foto…');
 try{const vn=cur.visita||1,b=writeBatch(db);
 /* foto e marcação vão juntas. Sem sinal, ficam guardadas no aparelho e sobem sozinhas depois */
-b.set(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:shot.url,quando:shot.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});
-b.update(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:shot.quando},['q.'+f.k]:shot.q});
+b.set(doc(db,'banco',`${c}_V${vn}_${f.k}`),{code:c,visita:vn,k:f.k,img:sh.url,quando:sh.quando,idade:idade(cur.nasc),sexo:cur.sexo||'',por:auth.currentUser.email,aparelho:navigator.userAgent.slice(0,160)});
+b.update(doc(db,'criancas',c),{['fotos.'+f.k]:{quando:sh.quando},['q.'+f.k]:{ok:sh.q.ok,txt:sh.q.txt}});
 let falha=null;const env=b.commit().catch(e=>{falha=e;flash(`A foto "${f.t}" de ${c} não foi aceita pela nuvem: ${e.message}. Tire de novo.`)});
 await Promise.race([env,new Promise(r=>setTimeout(r,1200))]);if(falha)throw falha;
-livre();const tem=g=>g.k==f.k||(cur.fotos&&cur.fotos[g.k])||((kid(c)||{}).fotos||{})[g.k],prox=FOTOS.findIndex((g,j)=>j>gi&&!tem(g));if(prox>=0){gi=prox;camStep()}else{fechaCam();const n=FOTOS.filter(tem).length;$('#capStatus').textContent=n==5?'Fotos prontas. Confira e toque em "Concluir e enviar para laudo".':`Faltam ${5-n} foto(s).`}}
-catch(e){livre();$('#camQ').textContent='Não enviou: '+e.message}});
+if(!camAberta()||curC!=c)return;
+const prox=proxima(gi,g=>g.k==f.k||temFoto(cur,g)||temFoto(kid(c),g));if(prox>=0){gi=prox;camStep()}else{fechaCam();/* depois que o navegador volta à posição antiga da página */setTimeout(()=>$('#btnEnviar').scrollIntoView({block:'center'}),350)}}
+catch(e){avisoCam('Não salvou: '+erroTxt(e)+' Toque em "Usar" para tentar de novo.','#ffb3a3')}
+finally{salvando=false;$('#camUsa').disabled=$('#camRefaz').disabled=false}}
 function qualidade(src){const w=320,h=Math.max(1,Math.round(src.height*w/src.width)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(src,0,0,w,h);const d=x.getImageData(0,0,w,h).data;
 const g=new Float32Array(w*h);let m=0;for(let i=0;i<w*h;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];m+=g[i]}m/=w*h;
 let s=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const i=y*w+X,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++}const v=s2/n-(s/n)**2;
-if(m<55)return{ok:false,txt:'Foto escura: ligue a luz e repita.'};if(m>235)return{ok:false,txt:'Foto estourada de luz: repita.'};if(v<40)return{ok:false,txt:'Foto pode estar tremida: repita.'};return{ok:true,txt:'Qualidade boa.'}}
+if(m<55)return{ok:false,txt:'Foto escura: ligue a luz e repita.'};if(m>235)return{ok:false,txt:'Foto estourada de luz: repita.'};if(v<40)return{ok:false,segue:true,txt:'A foto pode estar tremida.'};return{ok:true,txt:'Qualidade boa.'}}
 
 /* laudo */
 let lcC='',L=null,tmr=null,lastLocal=0;
