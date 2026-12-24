@@ -2,14 +2,14 @@
 const $ = s => document.querySelector(s);
 
 let convite = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; $('#btnInst').classList.remove('hide'); });
-addEventListener('appinstalled', () => { convite = null; $('#btnInst').classList.add('hide'); });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; $('#instP').classList.remove('hide'); });
+addEventListener('appinstalled', () => { convite = null; $('#instP').classList.add('hide'); });
 $('#btnInst').addEventListener('click', async () => {
   if (!convite) return;
   convite.prompt();
   await convite.userChoice;
   convite = null; /* o navegador só deixa usar cada convite uma vez */
-  $('#btnInst').classList.add('hide');
+  $('#instP').classList.add('hide');
 });
 
 /* pede ao celular para não apagar as fotos que ainda esperam internet */
