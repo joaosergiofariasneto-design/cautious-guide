@@ -29,6 +29,7 @@
 <p id="instP" class="hide"><button type="button" class="s" id="btnInst">Instalar o app neste aparelho</button></p>
 <p id="banner" class="pn warn hide"></p>
 <p id="pend" class="pn warn hide" role="status"></p>
+<p id="cpLemb" class="pn hide" role="status"><span id="cpLembT"></span> <button type="button" class="s" id="cpLembB">Fazer cópia agora</button></p>
 
 <form id="login" class="pn hide">
 <h2>Entrar</h2>
@@ -165,6 +166,19 @@
 <p class="msg">Dentista precisa de CRO para assinar. O laudo impresso sai com o nome, o CRO e a assinatura de quem assinou.</p>
 </div>
 </div>
+<div class="pn" id="copia" style="margin-top:16px">
+<h2>Cópia de segurança</h2>
+<p>Guarda no computador tudo o que está na nuvem: fichas, laudos, fotos e equipe.</p>
+<p id="cpUlt" class="msg"></p>
+<button type="button" id="cpFaz">Baixar cópia de segurança</button>
+<p id="cpSt" class="msg" role="status"></p>
+<p class="msg">São dois arquivos: DADOS (só com o código) e NOMES (confidencial). Guarde os dois num pen drive ou HD, em pastas separadas. Não envie por e-mail nem WhatsApp.</p>
+<h3>Recuperar de uma cópia</h3>
+<p class="msg">Use só se faltar alguma coisa no app. Põe de volta o que falta e nunca troca o que já está na nuvem. Cadastros apagados de propósito também voltam. Recupere primeiro o arquivo DADOS, depois o NOMES.</p>
+<input type="file" id="cpArq" accept=".jsonl" aria-label="Arquivo da cópia de segurança">
+<p id="cpInfo" class="msg" role="status"></p>
+<button type="button" class="s" id="cpVolta" disabled>Recuperar o que falta</button>
+</div>
 </section>
 </main>
 
@@ -189,5 +203,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body></html>

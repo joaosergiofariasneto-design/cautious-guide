@@ -1,5 +1,6 @@
 import { firebaseConfig } from './config.js';
 import { montaLaudo, ajustaPagina } from './laudo.js?v=1';
+import { fazCopia, baixa, confere, recupera, resumo } from './copia.js?v=1';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
@@ -72,7 +73,7 @@ try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').t
 $('#btnSair').addEventListener('click',()=>signOut(auth));
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();avisaPend();ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
-if(!on){EU=null;VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
+if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
@@ -94,7 +95,7 @@ function rota(){if(!auth.currentUser||!EU)return;const v=vista();menuCel(false);
 VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
 if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='equipe')rEquipe()}
-function refresh(){if(!EU)return;const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+function refresh(){if(!EU)return;lembraCopia();const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
 /* no celular as abas ficam atrás do botão Menu (style.css esconde a barra em telas estreitas) */
 function menuCel(a){$('#nav').classList.toggle('aberto',a);$('#mMenu').setAttribute('aria-expanded',a)}
@@ -348,3 +349,22 @@ $('#fEq').addEventListener('submit',async e=>{e.preventDefault();const em=$('#eE
 if(p=='dentista'&&cro.length<3){$('#eMsg').textContent='Dentista precisa do número do CRO.';return}
 const old=EQ.find(x=>x.email==em)||{};const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
 try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';flash('Salvo: '+u.nome)}catch(err){$('#eMsg').textContent='Não salvou: '+err.message}});
+
+/* cópia de segurança (só administrador). O lembrete é semanal e só no computador */
+const CP_DIAS=7,cpUlt=()=>{const n=+localStorage.getItem('copiaEm');return n?new Date(n):null};
+function lembraCopia(){const u=cpUlt(),d=dias(u);$('#cpUlt').textContent=u?`Última cópia neste computador: ${u.toLocaleString('pt-BR')}.`:'Nenhuma cópia feita neste computador ainda.';
+const pede=ready&&pode('equipe')&&K.length>0&&!matchMedia('(max-width:860px)').matches&&(d==null||d>=CP_DIAS);
+$('#cpLemb').classList.toggle('hide',!pede);$('#cpLembT').textContent=u?`A última cópia de segurança foi há ${d} dias.`:'Ainda não há cópia de segurança neste computador.'}
+$('#cpLembB').addEventListener('click',()=>{location.hash='equipe';$('#copia').scrollIntoView();$('#cpFaz').click()});
+$('#cpFaz').addEventListener('click',async()=>{const b=$('#cpFaz'),st=t=>$('#cpSt').textContent=t;if(b.disabled||!pode('equipe'))return;b.disabled=true;
+try{if(!navigator.onLine)throw new Error('offline');const ps=await fazCopia(db,st);for(const p of ps){baixa(p);await new Promise(r=>setTimeout(r,800))}
+localStorage.setItem('copiaEm',Date.now());st(`Pronto: ${ps.map(p=>resumo(p.tot)).join(', ')}. Confira os dois arquivos na pasta Downloads. Se só veio um, permita vários downloads para este site e repita.`+(PEND.size?' Há dados deste aparelho que ainda não subiram: repita a cópia quando subirem.':''));lembraCopia()}
+catch(e){st('Não fiz a cópia: '+erroTxt(e))}b.disabled=false});
+$('#cpArq').addEventListener('change',async()=>{const b=$('#cpVolta'),f=$('#cpArq').files[0];b.disabled=true;delete b.dataset.ok;b.textContent='Recuperar o que falta';if(!f){$('#cpInfo').textContent='';return}$('#cpInfo').textContent='Conferindo o arquivo…';
+try{const c=await confere(f);if($('#cpArq').files[0]!==f)return;$('#cpInfo').textContent=`Cópia de ${c.quando.toLocaleString('pt-BR')}, completa: ${resumo(c.tot)}.`;b.disabled=false}catch(e){if($('#cpArq').files[0]===f)$('#cpInfo').textContent=e.message}});
+$('#cpVolta').addEventListener('click',async()=>{const b=$('#cpVolta'),f=$('#cpArq').files[0],st=t=>$('#cpInfo').textContent=t;if(!f||!pode('equipe'))return;
+if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmar: recuperar o que falta';return}
+b.disabled=$('#cpArq').disabled=true;try{if(!navigator.onLine)throw new Error('offline');const r=await recupera(db,f,st);
+st(`Pronto: ${r.voltou} registro(s) recuperado(s), ${r.havia} já estavam na nuvem.`+(r.outra?` ${r.outra} não voltaram, porque o código hoje é de outra criança.`:''))}
+catch(e){st('Parou no meio: '+erroTxt(e)+' Pode repetir: ele continua do que falta.')}
+delete b.dataset.ok;b.textContent='Recuperar o que falta';b.disabled=$('#cpArq').disabled=false});
