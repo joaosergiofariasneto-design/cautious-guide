@@ -169,13 +169,21 @@
 <div class="pn" id="copia" style="margin-top:16px">
 <h2>Cópia de segurança</h2>
 <p>Guarda no computador tudo o que está na nuvem: fichas, laudos, fotos e equipe.</p>
+<div id="cpAuto">
+<h3>Automática, no fim do dia</h3>
+<p id="cpAutoU" class="msg"></p>
+<p><button type="button" id="cpPasta">Escolher a pasta</button> <button type="button" class="s hide" id="cpJa">Copiar agora</button></p>
+<p id="cpAutoS" class="msg" role="status"></p>
+<p class="msg">Crie uma pasta só para isto neste computador e escolha uma vez. Todo dia, às 18h, o app guarda nela o que mudou. Se ele estiver fechado, copia na próxima vez que você abrir neste computador.</p>
+</div>
+<h3>Completa, quando quiser</h3>
 <p id="cpUlt" class="msg"></p>
-<button type="button" id="cpFaz">Baixar cópia de segurança</button>
+<button type="button" class="s" id="cpFaz">Baixar cópia completa</button>
 <p id="cpSt" class="msg" role="status"></p>
-<p class="msg">São dois arquivos: DADOS (só com o código) e NOMES (confidencial). Guarde os dois num pen drive ou HD, em pastas separadas. Não envie por e-mail nem WhatsApp.</p>
+<p class="msg">São dois arquivos: DADOS (só com o código) e NOMES (confidencial). Guarde num pen drive ou HD e não envie por e-mail nem WhatsApp.</p>
 <h3>Recuperar de uma cópia</h3>
-<p class="msg">Use só se faltar alguma coisa no app. Põe de volta o que falta e nunca troca o que já está na nuvem. Cadastros apagados de propósito também voltam. Recupere primeiro o arquivo DADOS, depois o NOMES.</p>
-<input type="file" id="cpArq" accept=".jsonl" aria-label="Arquivo da cópia de segurança">
+<p class="msg">Use só se faltar alguma coisa no app. Põe de volta o que falta e nunca troca o que já está na nuvem. Cadastros apagados de propósito também voltam. Pode escolher vários arquivos de uma vez.</p>
+<input type="file" id="cpArq" accept=".jsonl" multiple aria-label="Arquivos da cópia de segurança">
 <p id="cpInfo" class="msg" role="status"></p>
 <button type="button" class="s" id="cpVolta" disabled>Recuperar o que falta</button>
 </div>
@@ -203,5 +211,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=19"></script>
+<script type="module" src="app.js?v=20"></script>
 </body></html>

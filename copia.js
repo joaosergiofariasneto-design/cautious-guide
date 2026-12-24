@@ -3,7 +3,7 @@
    - DADOS: fichas, visitas, laudos e fotos, só com o código CP;
    - NOMES (confidencial): a chave código → nome e a equipe.
    Cada arquivo é texto com um registro por linha. A última linha traz o total: sem ela, o arquivo está incompleto. */
-import { collection, doc, setDoc, getDocFromServer, getDocsFromServer, query, orderBy, documentId, startAfter, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { collection, doc, setDoc, getDocFromServer, getDocsFromServer, query, where, orderBy, documentId, startAfter, limit } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const TIPO = 'copia-sorriso-saudavel';
 /* fichas primeiro: ao recuperar, são elas que dizem de quem é cada código */
@@ -116,4 +116,93 @@ export async function recupera(db, arq, avisa) {
     r.voltou++;
   });
   return r;
+}
+
+/* ---- Cópia automática do fim do dia ----
+   O administrador escolhe uma pasta do computador uma vez. Às 18h, ou na próxima abertura do app no PC, só vai para
+   a pasta quem mudou desde a última cópia: um arquivo por criança e visita em DADOS, e a chave do dia em NOMES CONFIDENCIAL.
+   São os mesmos formatos da cópia completa, então "Recuperar o que falta" aceita todos. */
+const FIM_DO_DIA = 18;
+export const temPasta = () => 'showDirectoryPicker' in window;
+
+/* pequena gaveta do navegador: guarda a pasta escolhida e o que já foi copiado */
+const gaveta = (modo, f) => new Promise((ok, erro) => {
+  const a = indexedDB.open('sorriso-copia', 1);
+  a.onupgradeneeded = () => a.result.createObjectStore('g');
+  a.onerror = () => erro(a.error);
+  a.onsuccess = () => {
+    const t = a.result.transaction('g', modo), r = f(t.objectStore('g'));
+    t.oncomplete = () => { a.result.close(); ok(r.result); };
+    t.onabort = t.onerror = () => { a.result.close(); erro(t.error); };
+  };
+});
+const ler = k => gaveta('readonly', g => g.get(k)), guardar = (k, v) => gaveta('readwrite', g => g.put(v, k));
+
+/* {pasta, ultima, feitos} ou null se nenhuma pasta foi escolhida */
+export async function estadoAuto() {
+  const pasta = await ler('pasta');
+  if (!pasta) return null;
+  return { nome: pasta.name, ultima: await ler('ultima') || 0, liberada: await pasta.queryPermission({ mode: 'readwrite' }) === 'granted' };
+}
+/* os dois abaixo precisam de um clique da pessoa: é regra do navegador */
+export async function escolhePasta() {
+  const pasta = await window.showDirectoryPicker({ mode: 'readwrite', id: 'copia-sorriso' });
+  await guardar('pasta', pasta); await guardar('feitos', {}); await guardar('ultima', 0);
+}
+export async function liberaPasta() {
+  return await (await ler('pasta')).requestPermission({ mode: 'readwrite' }) === 'granted';
+}
+
+export function vencida(ultima, agora = new Date()) {
+  const corte = new Date(agora); corte.setHours(FIM_DO_DIA, 0, 0, 0);
+  if (corte > agora) corte.setDate(corte.getDate() - 1);
+  return ultima < +corte;
+}
+
+/* impressão da ficha com as chaves em ordem: a mesma ficha dá sempre o mesmo texto */
+const marcaDe = x => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
+
+async function grava(dir, nome, partes) {
+  const w = await (await dir.getFileHandle(nome, { create: true })).createWritable();
+  try { await w.write(new Blob(partes)); await w.close(); } catch (e) { await w.abort().catch(() => {}); throw e; }
+}
+const arquivo = (parte, regs) => {
+  const tot = {};
+  regs.forEach(r => tot[r.c] = (tot[r.c] || 0) + 1);
+  return [linha({ tipo: TIPO, versao: 1, parte, quando: new Date().toISOString() }), ...regs.map(linha), linha({ fim: true, tot })];
+};
+const doCodigo = async (db, c, code) => (await getDocsFromServer(query(collection(db, c), where('code', '==', code)))).docs.map(d => ({ c, id: d.id, d: d.data() }));
+
+/* devolve quantas crianças foram copiadas; se parar no meio, a próxima vez continua do que falta */
+export async function copiaDoDia(db, criancas, chave, equipe, avisa) {
+  const pasta = await ler('pasta'), feitos = await ler('feitos') || {}, inicio = Date.now();
+  const dados = await pasta.getDirectoryHandle('DADOS', { create: true }), nomes = await pasta.getDirectoryHandle('NOMES CONFIDENCIAL', { create: true });
+  let n = 0;
+  for (const k of criancas) {
+    const marca = marcaDe(k), nome = `${k.code} visita ${k.visita || 1}.jsonl`;
+    if (feitos[k.code] === marca && await dados.getFileHandle(nome).then(() => true, () => false)) continue;
+    avisa(`Copiando ${k.code}…`);
+    const ficha = await getDocFromServer(doc(db, 'criancas', k.code));
+    if (!ficha.exists()) continue;
+    const regs = [{ c: 'criancas', id: k.code, d: ficha.data() }, ...await doCodigo(db, 'visitas', k.code), ...await doCodigo(db, 'banco', k.code)];
+    const f = ficha.data(), v = f.visita || 1;
+    /* fotos das primeiras versões do app não guardam o código dentro delas: busca pela posição */
+    for (const p of ['frontal', 'latd', 'late', 'ocs', 'oci']) {
+      const antiga = await getDocFromServer(doc(db, 'fotos', `${k.code}_${p}`));
+      if (antiga.exists()) regs.push({ c: 'fotos', id: antiga.id, d: antiga.data() });
+    }
+    await grava(dados, `${k.code} visita ${v}.jsonl`, arquivo('dados', regs));
+    feitos[k.code] = marcaDe(f);
+    await guardar('feitos', feitos);
+    n++;
+  }
+  /* a chave só é gravada se veio da nuvem: nunca troca um arquivo bom por um vazio */
+  if (Object.keys(chave).length) {
+    const criado = Object.fromEntries(criancas.map(k => [k.code, k.criado || ''])), h = new Date(), dois = x => String(x).padStart(2, '0');
+    await grava(nomes, `nomes ${h.getFullYear()}-${dois(h.getMonth() + 1)}-${dois(h.getDate())}.jsonl`, arquivo('nomes', [
+      ...Object.values(chave).map(d => ({ c: 'chave', id: d.code, d, criado: criado[d.code] || '' })),
+      ...equipe.map(d => ({ c: 'equipe', id: d.email, d }))]));
+  }
+  await guardar('ultima', inicio);
+  return n;
 }

@@ -11,4 +11,6 @@ Ao mudar qualquer arquivo do app, aumente `VERSAO` em `sw.js`; sem isso, os apar
 
 ## Cópia de segurança
 
-Aba 5. Equipe (só administrador) > "Baixar cópia de segurança". Baixa dois arquivos para o computador: DADOS (só com o código) e NOMES (confidencial). Nunca coloque esses arquivos neste repositório. "Recuperar o que falta" põe de volta só o que não está mais na nuvem.
+Aba 5. Equipe (só administrador) > "Baixar cópia completa". Baixa dois arquivos para o computador: DADOS (só com o código) e NOMES (confidencial). Nunca coloque esses arquivos neste repositório. "Recuperar o que falta" põe de volta só o que não está mais na nuvem.
+
+Cópia automática: o administrador escolhe uma pasta do PC uma vez (Chrome ou Edge). Às 18h, ou na próxima abertura do app nesse PC, o app grava ali só o que mudou: um arquivo por criança e visita em DADOS, e a chave do dia em NOMES CONFIDENCIAL.

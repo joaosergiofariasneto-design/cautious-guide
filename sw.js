@@ -1,7 +1,7 @@
 /* Guarda o app no aparelho para abrir sem internet na escola.
    IMPORTANTE: mudou qualquer arquivo da lista ARQ? Aumente VERSAO, senão os aparelhos continuam na versão antiga.
    As fotos e os cadastros NÃO passam por aqui: quem guarda e envia é o Firestore. */
-const VERSAO = 'v19';
+const VERSAO = 'v20';
 const CACHE = 'sorriso-' + VERSAO;
 const FB = 'https://www.gstatic.com/firebasejs/11.0.2/';
 const ARQ = ['./', 'app.js', 'laudo.js', 'copia.js', 'config.js', 'style.css', 'instalar.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
