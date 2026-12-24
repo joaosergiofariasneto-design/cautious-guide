@@ -6,15 +6,16 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#141210">
+<meta name="color-scheme" content="only light">
+<meta name="theme-color" content="#0b6f6c">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head><body>
 <header><div class="w">
 <div class="mob"><button type="button" class="s hide" id="mIni">‹ Início</button><button type="button" class="s hide" id="mMenu" aria-expanded="false" aria-controls="nav">Menu</button></div>
 <h1>Sorriso Saudável Technology</h1>
 <p class="note sub" style="font-size:17px;opacity:1">Rotina de triagem bucal</p>
-<p class="note">Versão de teste. Use só dados inventados até haver termo de consentimento e contrato de dados. <span id="quem"></span></p>
+<p class="note">Versão de teste. Use só dados inventados até haver termo de consentimento e contrato de dados.</p>
 <nav id="nav" class="hide">
 <a href="#inicio">Início<small>do dia</small></a>
 <a href="#cadastro">1. Cadastro<small>no PC</small></a>
@@ -38,18 +39,22 @@
 
 <section id="v-inicio" class="hide">
 <div class="ini">
+<div class="hero">
 <h2 id="iOla"></h2>
-<p id="iRes" class="msg"></p>
+<p id="iRes" role="status"></p>
+<svg viewBox="0 0 400 158" aria-hidden="true"><path d="M20 34Q200 86 380 34Q350 176 200 176Q50 176 20 34Z" fill="#074a48"/><path d="M104 158Q200 104 296 158Z" fill="#f08a7d"/><path d="M44.8 36L71.2 43L71.2 68Q71.2 76 63 75L53 72Q44.8 69 44.8 61ZM72.8 43L101.2 48L101.2 78Q101.2 86 93 86L81 83Q72.8 81 72.8 73ZM102.8 48L132.2 52L132.2 87Q132.2 95 124 95L111 93Q102.8 91 102.8 83ZM133.8 52L164.2 55L164.2 94Q164.2 102 156 102L142 101Q133.8 99 133.8 91ZM165.8 55L199.2 56L199.2 97Q199.2 105 191 106L174 106Q165.8 104 165.8 96ZM200.8 56L234.2 55L234.2 96Q234.2 104 226 106L209 106Q200.8 105 200.8 97ZM235.8 55L266.2 52L266.2 91Q266.2 99 258 101L244 102Q235.8 102 235.8 94ZM267.8 52L297.2 48L297.2 83Q297.2 91 289 93L276 95Q267.8 95 267.8 87ZM298.8 48L327.2 43L327.2 73Q327.2 81 319 83L307 86Q298.8 86 298.8 78ZM328.8 43L355.2 36L355.2 61Q355.2 69 347 72L337 75Q328.8 76 328.8 68Z" fill="#fff"/><path d="M20 34Q200 86 380 34" fill="none" stroke="#f7b3a9" stroke-width="13" stroke-linecap="round"/></svg>
+</div>
+<div class="iac">
+<button type="button" id="iFoto">Tirar fotos</button>
+</div>
+<div id="iCont"></div>
+<h3>Como fazer</h3>
 <ol class="passos">
 <li>Escolha a criança já cadastrada no PC</li>
 <li>Confira o termo</li>
 <li>Tire as 5 fotos</li>
 <li>Conclua e envie para laudo</li>
 </ol>
-<div id="iCont"></div>
-<div class="iac">
-<button type="button" id="iFoto">Tirar fotos</button>
-</div>
 </div>
 </section>
 
@@ -182,7 +187,7 @@
 </div>
 </div>
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
-<footer><div class="w"><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
+<footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=17"></script>
+<script type="module" src="app.js?v=18"></script>
 </body></html>
