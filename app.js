@@ -31,7 +31,7 @@ function flash(t){const b=$('#banner');b.textContent=t;b.classList.toggle('hide'
 if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Error('sem config')}
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
-let K=[],PEND=new Set(),CH={},ready=false,unsub=[],EU=null,EQ=[];
+let K=[],PEND=new Set(),CH={},NUV={},ready=false,unsub=[],EU=null,EQ=[];
 const VIEWS=['inicio','cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco']};
 /* aba aberta; sem endereço, o celular começa no Início e o PC no Cadastro */
 const vista=()=>{const h=(location.hash||'').slice(1);return pode(h)?h:matchMedia('(max-width:860px)').matches?'inicio':'cadastro'};
@@ -72,7 +72,7 @@ const nomeK=k=>CH[k.code]?norm(CH[k.code].nome+' '+CH[k.code].sob).replace(/\s+/
 $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='';const pr=new GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
 try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').textContent=/popup-closed|cancelled-popup/.test(c)?'A janela do Google foi fechada antes de terminar. Toque em Entrar de novo.':/popup-blocked/.test(c)?'O navegador bloqueou a janela do Google. Permita pop-ups para este site e toque em Entrar de novo.':semRede(err)||/network/.test(c)?'Sem internet. Tente de novo quando o sinal voltar.':'Não entrou: '+(c||err.message)}});
 $('#btnSair').addEventListener('click',()=>signOut(auth));
-onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();avisaPend();ready=false;
+onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();NUV={};avisaPend();ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
 if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
@@ -84,8 +84,8 @@ $('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentis
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
 unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('');setTimeout(()=>rodaAuto(false),5000)}refresh()};let ga=0,gb=0;
-unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
-unsub.push(onSnapshot(collection(db,'chave'),s=>{CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
+unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{NUV.criancas=!s.metadata.fromCache;PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
+unsub.push(onSnapshot(collection(db,'chave'),{includeMetadataChanges:true},s=>{NUV.chave=!s.metadata.fromCache;CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
 rota()}
 
 /* o que foi salvo neste aparelho e ainda não chegou à nuvem */
@@ -196,7 +196,10 @@ const camAberta=()=>!$('#cam').classList.contains('hide');
 function proxima(i,tem){for(let n=1;n<=FOTOS.length;n++){const j=(i+n)%FOTOS.length;if(!tem(FOTOS[j]))return j}return-1}
 const erroCam=e=>({NotAllowedError:'A câmera está bloqueada para este app. Libere em Configurações do celular, Aplicativos, Chrome, Permissões, Câmera, e abra de novo.',NotReadableError:'A câmera está em uso por outro aplicativo. Feche o outro aplicativo e tente de novo.',NotFoundError:'Este aparelho não tem câmera disponível.'}[e&&e.name]||'Não consegui abrir a câmera. Feche e tente de novo.');
 function avisoCam(t,cor){$('#camQ').style.color=cor||'#fff';$('#camQ').textContent=t}
-async function ligaCam(){if(stream&&stream.getVideoTracks().some(t=>t.readyState=='live'))return true;
+/* um pedido por vez: toques repetidos enquanto a câmera abre não podem deixar uma segunda câmera ligada */
+let ligando=null;
+function ligaCam(){return ligando||(ligando=pedeCam().finally(()=>{ligando=null}))}
+async function pedeCam(){if(stream&&stream.getVideoTracks().some(t=>t.readyState=='live'))return true;
 if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;luz=false;
 let s;try{s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})}
 catch(e){fimIntro();avisoCam(erroCam(e),'#ffb3a3');return false}
@@ -313,7 +316,8 @@ nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisi
 const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist('reabriu para corrigir');salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
-async function imprime(){if(!L)return;const cod=lcC,k=kid(cod)||{},ms=t=>{if(lcC==cod&&$('#cpMsg'))$('#cpMsg').textContent=t};ms('Preparando a folha…');
+async function imprime(){if(!L)return;const cod=lcC,k=kid(cod)||{},ms=t=>{if(lcC==cod&&$('#cpMsg'))$('#cpMsg').textContent=t};
+if(!L.ia&&!L.assinado){ms('Aguardando o rascunho da IA. Sem ele a folha sairia vazia.');return}ms('Preparando a folha…');
 let fotos;const virar=!$('#lVira')||$('#lVira').checked;try{fotos=(await Promise.all(FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).map(async f=>{const u=await thumb(cod,f.k);return{src:u&&virar?await deita(u):u,t:f.t}}))).filter(f=>f.src);
 if((k.visita||1)>1&&!prevDe(k)){const v=await getDoc(doc(db,'visitas',`${cod}_V${k.visita-1}`));PREV[`${cod}_V${k.visita-1}`]=v.exists()?v.data():null}}
 catch(e){ms('Não imprimi: as fotos não carregaram. Confira a internet e tente de novo.');return}
@@ -385,7 +389,7 @@ try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';fl
 /* cópia de segurança (só administrador, só no computador): sozinha no fim do dia, na pasta escolhida uma vez.
    Sem pasta, ou em navegador que não deixa escolher, fica o lembrete semanal da cópia completa */
 const CP_DIAS=7,cpUlt=()=>{const n=+localStorage.getItem('copiaEm');return n?new Date(n):null};
-let cpAuto=null,cpErro='',cpRoda=false;
+let cpAuto=null,cpErro='',cpRoda=false,cpEsp=0;
 const cpPC=()=>ready&&pode('equipe')&&K.length>0&&!matchMedia('(max-width:860px)').matches;
 function lembraCopia(){const u=cpUlt(),d=dias(u),a=cpAuto,q=a&&a.ultima?new Date(a.ultima).toLocaleString('pt-BR'):'';
 $('#cpUlt').textContent=u?`Última cópia completa neste computador: ${u.toLocaleString('pt-BR')}.`:'Nenhuma cópia completa feita neste computador ainda.';
@@ -396,6 +400,8 @@ else if(cpErro){t=`A cópia automática não terminou: ${cpErro}`;b='Tentar de n
 else if(!a&&(d==null||d>=CP_DIAS)){t=u?`A última cópia de segurança foi há ${d} dias.`:'Ainda não há cópia de segurança neste computador.';b=temPasta()?'Ligar cópia automática':'Fazer cópia agora'}}
 $('#cpLemb').classList.toggle('hide',!t);$('#cpLembT').textContent=t;$('#cpLembB').textContent=b}
 async function rodaAuto(ja){if(cpRoda||!cpPC()||!temPasta())return;try{cpAuto=await estadoAuto()}catch(e){cpAuto=null}
+/* a lista ainda pode ser a guardada no aparelho, sem as crianças que chegaram do celular: espera a da nuvem */
+if(!(NUV.criancas&&NUV.chave)){if(ja)cpErro='a lista ainda não chegou da nuvem. Confira a internet.';lembraCopia();if(!ja&&auth.currentUser){clearTimeout(cpEsp);cpEsp=setTimeout(()=>rodaAuto(false),15e3)}return}
 if(!cpAuto||!cpAuto.liberada||!navigator.onLine||!(ja||vencida(cpAuto.ultima))){lembraCopia();return}
 cpRoda=true;const st=t=>$('#cpAutoS').textContent=t;
 /* duas abas abertas: só uma copia */
