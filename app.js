@@ -1,6 +1,6 @@
 import { firebaseConfig } from './config.js';
 import { boca, onde } from './posicoes.js';
-import { montaLaudo, ajustaPagina } from './laudo.js?v=2';
+import { montaLaudo, ajustaPagina, deita, nivel, NIVEL } from './laudo.js?v=3';
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
@@ -276,14 +276,14 @@ ${L.ia?`<p class="msg">Rascunho gerado em ${esc(L.ia.quando)}.${L.ia.nota?' Nota
 ${seg('sArc',Object.entries(ARC).map(([k,v])=>[k,v.n]),L.arc)}<div class="odo" id="odo" style="grid-template-columns:repeat(${A.sup.length},minmax(0,1fr))"><span class="sep">Superior</span>${A.sup.map(tooth).join('')}<span class="sep">Inferior</span>${A.inf.map(tooth).join('')}</div>
 ${(()=>{const f=Object.keys(L.dentes).filter(t=>!A.sup.includes(t)&&!A.inf.includes(t)).sort();return f.length?`<p class="msg">Marcados fora desta dentição (toque para mudar ou apagar): <span class="odo" id="odoX" style="display:inline-flex;gap:4px;flex-wrap:wrap">${f.map(tooth).join('')}</span></p>`:''})()}<div class="leg">${EST.slice(1).map(e=>`<span><i style="background:${e.c}"></i>${e.n}</span>`).join('')}</div>
 <h3>Qualidade das imagens</h3>${seg('sImg',[['boa','Boa'],['regular','Regular'],['refazer','Refazer fotos']],L.img)}
-<h3>Risco</h3>${seg('sRisco',[['baixo','Baixo'],['moderado','Moderado'],['alto','Alto']],L.risco)}
+<h3>Risco</h3>${seg('sRisco',[['baixo','Baixo'],['moderado','Moderado'],['alto','Alto']],L.risco)}<p class="msg">No topo do laudo sai: <b>${NIVEL[nivel(L.risco,L.orto,L.img)]||(L.img=='refazer'?'refazer as fotos':'a definir')}</b>. Prevenção: nada aparente. Atenção: algo para examinar. Alerta: precisa de dentista com prioridade.</p>
 <h3>Ortodontia</h3>${seg('sOrto',[['sem','Sem necessidade'],['moderada','Necessidade moderada'],['alta','Necessidade alta']],L.orto)}
 ${(k.visita||1)>1?(()=>{const n=k.visita-1,p=prevDe(k);if(!p){carregaPrev(k.code,n);return`<h3>Comparação com a visita ${n}</h3><p class="msg">${p===null?'A visita anterior não foi encontrada no banco.':'Carregando a visita anterior…'}</p><h3>Evolução do quadro</h3>${seg('sEvol',Object.entries(EVOL),L.evol)}`}
 const pl=p.laudo||{},d=difs(pl.dentes,L.dentes);return`<h3>Comparação com a visita ${n}</h3><div class="pn"><p class="msg">Visita ${n}${p.enviado?' em '+esc(String(p.enviado).split(',')[0]):''}: risco <b>${RNM[pl.risco]||'sem laudo'}</b>, agora <b>${RNM[L.risco]||'a definir'}</b>.</p>${d.length?`<ul class="msg">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="msg">Odontograma igual ao da visita anterior.</p>'}<p class="msg">Para ver as fotos lado a lado, abra o ${esc(k.code)} na aba 4. Banco.</p></div><h3>Evolução do quadro</h3>${seg('sEvol',Object.entries(EVOL),L.evol)}`})():''}
 <label for="lObs">Observações</label><textarea id="lObs" rows="4" ${ro?'disabled':''}>${esc(L.obs)}</textarea>
 <label for="lDir">Direcionamento</label><textarea id="lDir" rows="3" ${ro?'disabled':''}>${esc(L.dir)}</textarea>
-<label for="lConc">Conclusão</label><p class="msg">Sai no fim do laudo, em palavras que a família entenda.${(k.visita||1)>1?' Diga se melhorou, piorou ou ficou igual desde a visita anterior.':''}</p><textarea id="lConc" rows="3" ${ro?'disabled':''}>${esc(L.conc)}</textarea>
-<label for="lCont">Para continuar melhorando</label><p class="msg">O que o paciente deve continuar fazendo. Separe os itens com ponto e vírgula.</p><textarea id="lCont" rows="3" ${ro?'disabled':''}>${esc(L.cont)}</textarea>
+<label for="lConc">Conclusão</label><p class="msg">Sai no topo do laudo, em palavras que o gestor e a família entendam.${(k.visita||1)>1?' Diga se melhorou, piorou ou ficou igual desde a visita anterior.':''}</p><textarea id="lConc" rows="3" ${ro?'disabled':''}>${esc(L.conc)}</textarea>
+<label for="lCont">Cuidados em casa</label><p class="msg">O que o paciente deve continuar fazendo. Separe os itens com ponto e vírgula.</p><textarea id="lCont" rows="3" ${ro?'disabled':''}>${esc(L.cont)}</textarea>
 <div class="row"><div><label for="lDent">Cirurgião-dentista</label><input id="lDent" value="${esc(L.dent)}" disabled></div><div><label for="lCro">CRO</label><input id="lCro" value="${esc(L.cro)}" disabled></div></div>
 ${!L.assinado&&!L.resp&&!L.ia?'<p class="msg">O caso abre para revisão quando o rascunho da IA estiver pronto.</p>':''}
 ${!L.assinado&&!L.resp&&L.ia?`<p class="pn" style="margin:12px 0"><b>Ninguém está com este caso.</b> Pegue o caso para revisar e assinar. Assim outro dentista não lauda o mesmo paciente.<br><button type="button" id="lPega">Pegar este caso</button></p>`:''}
@@ -291,7 +291,7 @@ ${!L.assinado&&L.resp&&!meu?`<p class="pn warn" style="margin:12px 0">Em revisã
 <p id="lMsg" class="warn"></p>
 ${L.assinado?`<p><span class="tag t2">Assinado em ${esc(L.assinado)}</span></p><button type="button" class="s" id="lReabrir">Reabrir para corrigir</button> <button type="button" class="s" id="lNova">Nova visita (próximo ciclo)</button>`:meu?(ehDent?`<button type="button" id="lAss">Assinar como ${esc(EU.nome)} · ${esc(croTxt(EU))}</button> <button type="button" class="s" id="lSolta">Devolver para a fila</button>`:`<p class="warn">Seu cadastro não tem CRO, então você não pode assinar. Peça ao administrador para completar na aba Equipe.</p><button type="button" class="s" id="lSolta">Devolver para a fila</button>`):''}
 ${(L.hist||[]).length?`<h3>Histórico</h3><ul class="msg">${L.hist.map(x=>`<li>${esc(x.quando)}: ${esc(x.a)} por ${esc(x.por)}</li>`).join('')}</ul>`:''}
-<h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p>`;
+<h3>Ficha (só com o código)</h3><div class="ficha" id="ficha"></div><p><button type="button" id="lPrint">Imprimir / salvar PDF</button> <button type="button" class="s" id="lCopy">Copiar ficha</button> <span class="msg" id="cpMsg"></span></p><p class="msg"><label style="display:flex;align-items:center;gap:8px;font-weight:400"><input type="checkbox" id="lVira" checked style="width:20px;height:20px;margin:0;flex:none"> Virar na impressão as fotos tiradas com o celular em pé</label></p>`;
 $('#ficha').textContent=ficha();
 FOTOS.forEach(f=>{if(k.fotos&&k.fotos[f.k])poeFoto($('#lf-'+f.k),k.code,f,true)});
 const redraw=()=>abreLaudo(lcC,true,true);
@@ -306,7 +306,7 @@ l.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){l.dent=EU.nome;l.cro=c
 if(lcC==code){L=novo;abreLaudo(code,true,true)}}
 catch(e){if(lcC==code&&$('#lMsg')){$('#lMsg').textContent='Não foi possível pegar: '+erroTxt(e);pg.disabled=false}}});
 const so=$('#lSolta');so&&so.addEventListener('click',()=>{delete L.resp;hist('devolveu para a fila');salvaL(1);redraw()});
-const a=$('#lAss');a&&a.addEventListener('click',()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if((k.visita||1)>1&&!L.evol)f.push('evolução do quadro (melhora, estável ou piora)');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.conc||'').trim())f.push('conclusão');if(!(L.cont||'').trim())f.push('para continuar melhorando');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
+const a=$('#lAss');a&&a.addEventListener('click',()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if((k.visita||1)>1&&!L.evol)f.push('evolução do quadro (melhora, estável ou piora)');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.conc||'').trim())f.push('conclusão');if(!(L.cont||'').trim())f.push('cuidados em casa');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
 if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=me;hist('assinou');salvaL(1);guardaVisita(k,L).catch(()=>{});redraw()});
 const nv=$('#lNova');nv&&nv.addEventListener('click',async()=>{if(nv.dataset.ok!=='1'){nv.dataset.ok='1';nv.textContent='Confirmar nova visita';$('#lMsg').textContent=`Isto guarda a visita ${k.visita||1} no banco de imagens e libera o ${k.code} para novas fotos no celular. Clique de novo para confirmar.`;return}
 nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisita(k,tp);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1} (${TIPO[tp]}). Para trocar o tipo, use a aba Cadastro.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+erroTxt(e)}});
@@ -314,7 +314,7 @@ const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
 async function imprime(){if(!L)return;const cod=lcC,k=kid(cod)||{},ms=t=>{if(lcC==cod&&$('#cpMsg'))$('#cpMsg').textContent=t};ms('Preparando a folha…');
-let fotos;try{fotos=(await Promise.all(FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).map(async f=>({src:await thumb(cod,f.k),t:f.t})))).filter(f=>f.src);
+let fotos;const virar=!$('#lVira')||$('#lVira').checked;try{fotos=(await Promise.all(FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).map(async f=>{const u=await thumb(cod,f.k);return{src:u&&virar?await deita(u):u,t:f.t}}))).filter(f=>f.src);
 if((k.visita||1)>1&&!prevDe(k)){const v=await getDoc(doc(db,'visitas',`${cod}_V${k.visita-1}`));PREV[`${cod}_V${k.visita-1}`]=v.exists()?v.data():null}}
 catch(e){ms('Não imprimi: as fotos não carregaram. Confira a internet e tente de novo.');return}
 if(lcC!=cod||!L)return;const p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);
@@ -322,7 +322,7 @@ let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea
 pa.innerHTML=montaLaudo({est:EST,arc:ARC[L.arc||arcPor(idN(k))],dentes:L.dentes,obs:L.obs,dir:L.dir,conc:L.conc,cont:L.cont,
 code:k.code,sexo:k.sexo,idade:k.nasc?idade(k.nasc,dBr(k.enviado)||undefined)+' anos':k.faixa||'Não informada',visita:visTxt(k),fotosEm:String(Object.values(k.fotos||{})[0]?.quando||'').split(',')[0],
 paciente:CH[k.code]?nome(k):'',nasc:k.nasc?k.nasc.split('-').reverse().join('/'):(k.faixa||''),escola:[k.escola,[k.serie,k.turma].filter(Boolean).join(' ')].filter(Boolean).join(' · '),
-riscoK:L.risco,risco:RNM[L.risco]||'a definir',orto:{sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'}[L.orto]||'a definir',img:{boa:'Boa',regular:'Regular',refazer:'Refazer fotos'}[L.img]||'',
+riscoK:L.risco,risco:RNM[L.risco]||'a definir',orto:{sem:'Sem necessidade',moderada:'Necessidade moderada',alta:'Necessidade alta'}[L.orto]||'a definir',img:{boa:'Boa',regular:'Regular',refazer:'Refazer fotos'}[L.img]||'',ortoK:L.orto,imgK:L.img,
 fotos,
 comp:(k.visita||1)>1?{evol:EVOL[L.evol]||'a definir',data:k.anterior,antes:RNM[pl.risco]||'sem laudo',difs:p?difs(pl.dentes,L.dentes):null}:null,
 assinado:L.assinado,assinatura:u&&u.assinatura,dent:L.dent,cro:L.cro});
@@ -365,7 +365,7 @@ $('#bGal').innerHTML=a.length?`<div class="big">${a.map(x=>`<figure style="margi
 document.querySelectorAll('#bGal img').forEach(zoom)});
 function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.dentes||{}).forEach(([t,s])=>{(ach[EST[s].n]=ach[EST[s].n]||[]).push(t)});
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
-return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,visTxt(k)+(k.anterior?' · anterior em '+k.anterior:''),`${k.sexo||''} · ${esc(ida(k))} · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,(k.visita||1)>1?`Evolução do quadro: ${EVOL[L.evol]||'a definir'}`:'',L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,L.conc?`Conclusão: ${L.conc}`:'',L.cont?`Para continuar melhorando: ${L.cont}`:'','',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
+return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,visTxt(k)+(k.anterior?' · anterior em '+k.anterior:''),`${k.sexo||''} · ${esc(ida(k))} · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,(k.visita||1)>1?`Evolução do quadro: ${EVOL[L.evol]||'a definir'}`:'',L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,L.conc?`Conclusão: ${L.conc}`:'',L.cont?`Cuidados em casa: ${L.cont}`:'','',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
 $('#dlgX').addEventListener('click',()=>$('#dlg').close());
 
 /* equipe */
