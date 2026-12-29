@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="only light">
 <meta name="theme-color" content="#0b6f6c">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head><body>
 <header><div class="w">
 <div class="mob"><button type="button" class="s hide" id="mIni">‹ Início</button><button type="button" class="s hide" id="mMenu" aria-expanded="false" aria-controls="nav">Menu</button></div>
@@ -22,6 +22,7 @@
 <a href="#captura">2. Fotos<small>no celular</small></a>
 <a href="#laudo">3. Laudo<small>dentista</small></a>
 <a href="#banco">4. Banco<small>comparar</small></a>
+<a href="#lista">Lista<small>atendidas</small></a>
 <a href="#equipe">5. Equipe<small>administrador</small></a>
 </nav></div></header>
 <main class="w">
@@ -146,6 +147,23 @@
 <div id="bGal" style="margin-top:10px"></div>
 </div>
 </section>
+<section id="v-lista" class="hide">
+<div class="pn">
+<h2>Crianças atendidas</h2>
+<p class="msg">A lista se atualiza sozinha: a criança entra quando as 5 fotos são concluídas e enviadas para laudo.</p>
+<div class="row">
+<div><label for="lsEsc">Escola</label><select id="lsEsc"></select></div>
+<div><label for="lsTur">Série e turma</label><select id="lsTur"></select></div>
+<div><label for="lsDe">De</label><input id="lsDe" type="date"></div>
+<div><label for="lsAte">Até</label><input id="lsAte" type="date"></div>
+</div>
+<p id="lsTot" style="font-size:20px;font-weight:700;margin:16px 0 4px" role="status"></p>
+<p id="lsAv" class="warn"></p>
+<p><button type="button" id="lsImp">Imprimir / salvar PDF</button> <button type="button" class="s" id="lsCsv">Baixar planilha</button> <button type="button" class="s" id="lsTudo">Limpar filtros</button></p>
+<p class="msg">A lista tem nomes de crianças. Entregue só a quem pode ver e não envie em grupos.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Escola</th><th>Atendida em</th><th>Laudo</th></tr></thead><tbody id="tAt"></tbody></table></div>
+</div>
+</section>
 <section id="v-equipe" class="hide">
 <div class="g2">
 <form class="pn" id="fEq">
@@ -212,5 +230,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body></html>
