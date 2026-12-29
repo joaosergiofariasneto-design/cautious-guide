@@ -1,6 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { boca, onde } from './posicoes.js';
 import { montaLaudo, ajustaPagina, deita, nivel, NIVEL } from './laudo.js?v=3';
+import { filtra, conta, repetidas, folha, planilha, brDia, SEM_ESCOLA } from './lista.js';
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
@@ -32,7 +33,7 @@ if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Err
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
 let K=[],PEND=new Set(),CH={},NUV={},ready=false,unsub=[],EU=null,EQ=[];
-const VIEWS=['inicio','cadastro','captura','laudo','banco','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco']};
+const VIEWS=['inicio','cadastro','captura','laudo','banco','lista','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco','lista']};
 /* aba aberta; sem endereço, o celular começa no Início e o PC no Cadastro */
 const vista=()=>{const h=(location.hash||'').slice(1);return pode(h)?h:matchMedia('(max-width:860px)').matches?'inicio':'cadastro'};
 const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
@@ -72,7 +73,7 @@ const nomeK=k=>CH[k.code]?norm(CH[k.code].nome+' '+CH[k.code].sob).replace(/\s+/
 $('#login').addEventListener('submit',async e=>{e.preventDefault();$('#lgMsg').textContent='';const pr=new GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
 try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').textContent=/popup-closed|cancelled-popup/.test(c)?'A janela do Google foi fechada antes de terminar. Toque em Entrar de novo.':/popup-blocked/.test(c)?'O navegador bloqueou a janela do Google. Permita pop-ups para este site e toque em Entrar de novo.':semRede(err)||/network/.test(c)?'Sem internet. Tente de novo quando o sinal voltar.':'Não entrou: '+(c||err.message)}});
 $('#btnSair').addEventListener('click',()=>signOut(auth));
-onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();NUV={};avisaPend();ready=false;
+onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();NUV={};VANT={};lsFalta=0;lsAt=[];$('#tAt').innerHTML='';avisaPend();ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
 if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
@@ -95,8 +96,8 @@ function avisaPend(){const n=PEND.size;$('#pend').classList.toggle('hide',!n);$(
 function rota(){if(!auth.currentUser||!EU)return;const v=vista();menuCel(false);$('#mIni').classList.toggle('hide',v=='inicio');
 VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
-if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='equipe')rEquipe()}
-function refresh(){if(!EU)return;lembraCopia();const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='lista')rLista();if(v=='equipe')rEquipe()}
+function refresh(){if(!EU)return;lembraCopia();const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='lista')rLista();else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
 /* no celular as abas ficam atrás do botão Menu (style.css esconde a barra em telas estreitas) */
 function menuCel(a){$('#nav').classList.toggle('aberto',a);$('#mMenu').setAttribute('aria-expanded',a)}
@@ -332,7 +333,7 @@ comp:(k.visita||1)>1?{evol:EVOL[L.evol]||'a definir',data:k.anterior,antes:RNM[p
 assinado:L.assinado,assinatura:u&&u.assinatura,dent:L.dent,cro:L.cro});
 const uma=await ajustaPagina(pa);ms(uma?'':'Este laudo tem texto demais para uma página e vai sair em mais de uma. Para caber, encurte as observações.');
 const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
-function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),faixa:k.nasc?'':k.faixa||'',sexo:k.sexo||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
+function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),faixa:k.nasc?'':k.faixa||'',sexo:k.sexo||'',escola:k.escola||'',serie:k.serie||'',turma:k.turma||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
 /* banco de imagens */
 let bcC='',bcPos='';
 function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
@@ -371,6 +372,33 @@ function ficha(){if(!L)return'';const k=kid(lcC)||{},ach={};Object.entries(L.den
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'},on={sem:'sem necessidade',moderada:'necessidade moderada',alta:'necessidade alta'};
 return[`${lcC} · Risco ${nm[L.risco]||'a definir'}`,visTxt(k)+(k.anterior?' · anterior em '+k.anterior:''),`${k.sexo||''} · ${esc(ida(k))} · Imagens: ${L.img}`,'',...(Object.keys(ach).length?Object.entries(ach).map(([n,t])=>`${n}: ${t.join(', ')}`):['Sem achados marcados no odontograma.']),`Ortodontia: ${on[L.orto]||'a definir'}`,(k.visita||1)>1?`Evolução do quadro: ${EVOL[L.evol]||'a definir'}`:'',L.obs?`Observações: ${L.obs}`:'',`Direcionamento: ${L.dir||'a definir'}`,L.conc?`Conclusão: ${L.conc}`:'',L.cont?`Cuidados em casa: ${L.cont}`:'','',L.assinado?`Assinado por ${L.dent}, ${L.cro}, em ${L.assinado}`:'Ainda não assinado.',L.ia?'Rascunho inicial feito por IA e revisado pelo cirurgião-dentista.':'','Triagem a partir de imagens, não substitui o exame clínico.'].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n')}
 $('#dlgX').addEventListener('click',()=>$('#dlg').close());
+
+/* lista de crianças atendidas: visita atual vem da ficha; as anteriores, do histórico de visitas */
+let VANT={},lsFalta=0,lsBusca=false,lsAt=[];
+const diaIso=s=>{const d=dBr(s);return d?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:''};
+const laudoTxt=l=>l&&l.assinado?'Assinado':l&&l.importado?'Importado':'Aguardando';
+async function buscaAnt(){if(lsBusca)return;const f=[];K.forEach(k=>{for(let n=1;n<(k.visita||1);n++)if(VANT[k.code+'_V'+n]===undefined)f.push(k.code+'_V'+n)});if(!f.length){lsFalta=0;return}
+lsBusca=true;let e=0;await Promise.all(f.map(id=>getDoc(doc(db,'visitas',id)).then(s=>{VANT[id]=s.exists()?s.data():null},()=>e++)));lsBusca=false;lsFalta=e;if(EU&&vista()=='lista')pintaLista()}
+function atendimentos(){const o=[];K.forEach(k=>{const add=(n,v,tipo)=>o.push({code:k.code,visita:n,nome:nome(k),chave:nomeK(k),nasc:k.nasc||'',faixa:k.faixa||'',escola:v.escola||k.escola||SEM_ESCOLA,turma:[v.serie||k.serie,v.serie?v.turma:k.turma].filter(Boolean).join(' '),dia:diaIso(v.enviado),tipo:TIPO[tipo||'primeira']||tipo,laudo:laudoTxt(v.laudo)});
+for(let n=1;n<(k.visita||1);n++){const v=VANT[k.code+'_V'+n];if(v&&v.enviado)add(n,v,v.tipo)}
+if(k.enviado)add(k.visita||1,k,k.tipoVisita)});return o}
+const lsF=()=>({escola:$('#lsEsc').value,turma:$('#lsTur').value,de:$('#lsDe').value,ate:$('#lsAte').value});
+function opcoes(s,todos,vs){const e=$(s),v=e.value,l=[...new Set(vs)].filter(Boolean).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));e.innerHTML=`<option value="">${todos}</option>`+l.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=l.includes(v)?v:''}
+function rLista(){pintaLista();if(ready)buscaAnt()}
+function pintaLista(){const t=atendimentos();opcoes('#lsEsc','Todas as escolas',t.map(a=>a.escola));opcoes('#lsTur','Todas as turmas',t.filter(a=>!$('#lsEsc').value||a.escola==$('#lsEsc').value).map(a=>a.turma));
+const f=lsF(),l=lsAt=ready?filtra(t,f):[],r=repetidas(l),av=[];
+if(f.de&&f.ate&&f.de>f.ate)av.push('A data "De" está depois da data "Até".');
+if(r.length)av.push(`Mesmo nome em mais de um cadastro: ${r.join('; ')}. Se for a mesma criança, ela está contada mais de uma vez.`);
+if(lsFalta)av.push(`Faltam ${lsFalta} visita(s) anterior(es) que não carregaram. Confira a internet e abra a lista de novo.`);
+if(ready&&!(NUV.criancas&&NUV.chave))av.push('Mostrando o que está guardado neste aparelho. Com internet, a lista se completa.');
+$('#lsTot').textContent=ready?conta(l):'Carregando da nuvem…';$('#lsAv').textContent=av.join(' ');$('#lsImp').disabled=$('#lsCsv').disabled=!l.length||lsBusca;
+$('#tAt').innerHTML=l.map(a=>`<tr><td><b>${esc(a.nome)}</b><br><span class="msg">${esc(a.code)} · ${esc(a.nasc?'nascimento '+brDia(a.nasc):a.faixa)}</span></td><td>${esc(a.escola)}<br><span class="msg">${esc(a.turma)}</span></td><td>${esc(brDia(a.dia)||'sem data')}<br><span class="msg">${esc(a.tipo)}</span></td><td><span class="tag ${a.laudo=='Aguardando'?'t1':'t2'}">${a.laudo}</span></td></tr>`).join('')||`<tr><td colspan="4" class="msg">${ready?'Nenhuma criança atendida com estes filtros.':'Carregando da nuvem…'}</td></tr>`}
+['#lsEsc','#lsTur','#lsDe','#lsAte'].forEach(s=>$(s).addEventListener('change',pintaLista));
+$('#lsTudo').addEventListener('click',()=>{['#lsEsc','#lsTur','#lsDe','#lsAte'].forEach(s=>$(s).value='');pintaLista()});
+const lsNome=()=>['Crianças atendidas',lsF().escola,new Date().toLocaleDateString('pt-BR').replace(/\//g,'-')].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g,'');
+$('#lsImp').addEventListener('click',()=>{let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=folha(lsAt,lsF(),agora());
+const t0=document.title;document.title=lsNome();addEventListener('afterprint',()=>{document.title=t0;pa.innerHTML=''},{once:true});setTimeout(()=>window.print(),100)});
+$('#lsCsv').addEventListener('click',()=>baixa({nome:lsNome()+'.csv',blob:new Blob([planilha(lsAt)],{type:'text/csv;charset=utf-8'})}));
 
 /* equipe */
 let eAssUrl='';
