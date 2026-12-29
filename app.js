@@ -41,7 +41,8 @@ const croTxt=u=>u&&u.cro?`CRO-${(u.uf||'PE').toUpperCase()} ${u.cro}`:'';
 const euNome=()=>EU?EU.nome:auth.currentUser.email;
 
 const ida=k=>k.nasc?idade(k.nasc)+' anos':(k.faixa||'idade ?');
-const fx=x=>x.faixa||(x.idade!==''&&x.idade!=null&&x.idade!=='?'?x.idade+' anos':'');
+const fx=x=>{const k=x.code&&kid(x.code),d=dBr(x.quando||x.enviado);if(k&&k.nasc&&d)return idade(k.nasc,d)+' anos';return fx0(x)};
+const fx0=x=>x.faixa||(x.idade!==''&&x.idade!=null&&x.idade!=='?'?x.idade+' anos':'');
 function idade(n,ref){if(!n)return'?';const h=ref||new Date(),d=new Date(n+'T12:00');let a=h.getFullYear()-d.getFullYear();if(h.getMonth()<d.getMonth()||(h.getMonth()==d.getMonth()&&h.getDate()<d.getDate()))a--;return a}
 /* idade em número para escolher a dentição; sem nascimento, usa o começo da faixa (ex.: 6 a 8 anos) */
 const idN=k=>k.nasc?idade(k.nasc):parseInt(String(k.faixa||'').match(/\d+/)||8,10);
@@ -77,10 +78,10 @@ try{await signInWithPopup(auth,pr)}catch(err){const c=err.code||'';$('#lgMsg').t
 $('#btnSair').addEventListener('click',()=>signOut(auth));
 onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new Set();NUV={};VANT={};lsFalta=0;lsAt=[];$('#tAt').innerHTML='';avisaPend();ready=false;
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
-if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
+if(!on){EU=null;fechaEd();lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
 /* sem cadastro ativo: fecha as telas e tira os nomes da memória */
-function semAcesso(em){unsub.forEach(f=>f());unsub=[];EU=null;K=[];CH={};L=null;lcC='';$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));['#tLista','#capLista','#capQuem','#iCont','#tAt','#lBox','#printArea'].forEach(x=>{if($(x))$(x).innerHTML=''});flash('Este e-mail não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.')}
+function semAcesso(em){unsub.forEach(f=>f());unsub=[];EU=null;K=[];CH={};L=null;lcC='';fechaEd();$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));['#tLista','#capLista','#capQuem','#iCont','#tAt','#lBox','#printArea'].forEach(x=>{if($(x))$(x).innerHTML=''});flash('Este e-mail não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.')}
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
 catch(e){EU=null;if(semRede(e)){$('#nav').classList.add('hide');flash('Sem internet para conferir o seu acesso. Quando o sinal voltar, recarregue a página.');return}}
@@ -137,12 +138,38 @@ const n=k.visita||1,d=ultData(k),dd=dias(d),t=tipoPor(dd),err=bloqueio(k),m=Math
 b.innerHTML=`<b>${retExato?'Este paciente já está cadastrado':'Paciente selecionado'}: <span class="code">${esc(k.code)}</span></b> · ${esc(nome(k))}, ${esc(ida(k))}<br><span class="msg">${esc(visTxt(k))} · última em ${d?d.toLocaleDateString('pt-BR'):'?'} (${tempo(dd)})</span>
 ${err=='aberta'?`<p class="msg">A visita ${n} ainda não tem fotos. Ele já aparece no celular, não precisa cadastrar de novo.</p>`:err?`<p class="warn">${esc(err)}</p>`:`<label for="rTipo">Nova visita ${n+1}</label><select id="rTipo"><option value="retorno" ${sel=='retorno'?'selected':''}>Retorno</option><option value="reavaliacao" ${sel=='reavaliacao'?'selected':''}>Reavaliação da prevenção</option></select>
 <p class="msg">Pela data: ${dd==null?'sem data da última visita':dd<PRAZO_RETORNO?`menos de ${m} meses desde a última visita, então é retorno`:`${m} meses ou mais desde a última visita, então é reavaliação da prevenção`}. Pode trocar se precisar.</p>
-<button type="button" id="rOk">Registrar visita ${n+1} para ${esc(k.code)}</button> `}<button type="button" class="s" id="rX">${retExato?'É outra pessoa: cadastrar novo':'Fechar'}</button><p class="msg" id="rMsg"></p>`;
+<button type="button" id="rOk">Registrar visita ${n+1} para ${esc(k.code)}</button> `}${ehAdmin()&&!retExato?'<button type="button" class="s" id="rEd">Corrigir cadastro</button> ':''}<button type="button" class="s" id="rX">${retExato?'É outra pessoa: cadastrar novo':'Fechar'}</button><p class="msg" id="rMsg"></p>`;
+const ed=$('#rEd');ed&&ed.addEventListener('click',()=>abreEd(k.code));
 $('#rX').addEventListener('click',()=>{if(retExato){forcaNovo=true;$('#cOk').textContent='Ok, pode cadastrar como paciente novo.'}retC='';mostraRet()});
 const ok=$('#rOk');ok&&ok.addEventListener('click',async()=>{ok.disabled=true;const tipo=$('#rTipo').value,ex={};
 if(retExato&&$('#cEsc').value.trim()){Object.assign(ex,{escola:$('#cEsc').value.trim(),serie:$('#cSerie').value,turma:$('#cTurma').value.trim()});if($('#cTcle').checked)ex.tcle=true}
 try{const v=await novaVisita(k,tipo,ex);$('#cOk').textContent=`${k.code}: visita ${v} registrada como ${TIPO[tipo]}. Já aparece no celular para as fotos.`;retC='';mostraRet();['#cNome','#cSob','#cNasc','#cTurma'].forEach(s=>$(s).value='');$('#cTcle').checked=false;$('#cAviso').textContent=''}
 catch(e){ok.disabled=false;$('#rMsg').textContent='Não salvou: '+erroTxt(e)}})}
+/* corrigir o cadastro: só o administrador (firestore.rules também recusa os outros) */
+const ehAdmin=()=>!!EU&&EU.perfil=='admin';
+let edC='';
+function fechaEd(){edC='';$('#fEd').classList.add('hide');$('#fEd').reset();$('#dMsg').textContent=''}
+function abreEd(c){const k=kid(c),n=CH[c]||{};if(!k||!ehAdmin())return;edC=c;$('#dCod').textContent=c;$('#dNome').value=n.nome||'';$('#dSob').value=n.sob||'';$('#dNasc').value=k.nasc||'';$('#dSexo').value=k.sexo||'';
+$('#dSerie').innerHTML='<option value="">Não informada</option>'+$('#cSerie').innerHTML;$('#dSerie').value=k.serie||'';if(k.serie&&$('#dSerie').value!=k.serie){$('#dSerie').add(new Option(k.serie));$('#dSerie').value=k.serie}
+$('#dTurma').value=k.turma||'';$('#dEsc').value=k.escola||'';$('#dMsg').textContent=assinada(k)?'O laudo desta visita já está assinado. O texto dele não muda, mas a próxima impressão sai com os dados corrigidos.':'';$('#fEd').classList.remove('hide');$('#fEd').scrollIntoView({behavior:'smooth',block:'center'});$('#dNome').focus({preventScroll:true})}
+$('#dX').addEventListener('click',fechaEd);
+$('#fEd').addEventListener('submit',async e=>{e.preventDefault();const c=edC,k=kid(c),b=$('#dOk'),v=s=>$(s).value.trim(),ms=t=>$('#dMsg').textContent=t;if(!k||!ehAdmin())return;
+const pes={nome:v('#dNome'),sob:v('#dSob')},dad={nasc:$('#dNasc').value,sexo:$('#dSexo').value,serie:$('#dSerie').value,turma:v('#dTurma'),escola:v('#dEsc')},a=dad.nasc?idade(dad.nasc):0;
+if((CH[c]||pes.nome||pes.sob)&&!(pes.nome&&pes.sob)){ms('Preencha nome e sobrenome.');return}
+if(k.nasc&&!dad.nasc){ms('Preencha a data de nascimento.');return}if(a<0||a>110){ms('Confira a data de nascimento.');return}if(k.escola&&!dad.escola){ms('Preencha a escola.');return}
+b.disabled=true;ms('Salvando…');
+try{if(!navigator.onLine)throw new Error('offline');
+const campos=await runTransaction(db,async t=>{const rk=doc(db,'criancas',c),rc=doc(db,'chave',c),at=(await t.get(rk)).data(),ch=await t.get(rc);if(!at)throw new Error('este cadastro não existe mais');
+const rv=refVisita(at),vs=await t.get(rv),nm=ch.exists()?ch.data():{},m=Object.keys(dad).filter(x=>(at[x]||'')!=dad[x]),mn=Object.keys(pes).filter(x=>(nm[x]||'')!=pes[x]);if(!m.length&&!mn.length)return[];
+if(mn.length)t.set(rc,{...nm,code:c,...pes});
+/* a ficha guarda quem corrigiu, quando e quais campos; nunca o nome, que só existe na chave */
+t.update(rk,{...Object.fromEntries(m.map(x=>[x,dad[x]])),corrigido:(at.corrigido||[]).concat({quando:agora(),por:auth.currentUser.email.toLowerCase(),campos:mn.concat(m)})});
+/* visita atual já guardada no histórico acompanha a correção; as anteriores ficam com a escola da época */
+if(vs.exists()){const p={...at,...dad},y=dadosVisita(p,{});t.update(rv,{idade:y.idade,faixa:y.faixa,sexo:y.sexo,escola:y.escola,serie:y.serie,turma:y.turma})}
+return mn.concat(m)});
+if(edC!=c)return;fechaEd();const igual=pes.nome&&K.find(x=>x.code!=c&&nomeK(x)==norm(pes.nome+' '+pes.sob).replace(/\s+/g,' ')&&x.nasc==dad.nasc);
+$('#cOk').textContent=(campos.length?`${c}: cadastro corrigido.`:`${c}: nada mudou.`)+(igual?` Atenção: ${igual.code} tem o mesmo nome e nascimento.`:'')+(campos.includes('nasc')&&k.laudo&&k.laudo.arc&&arcPor(idade(dad.nasc))!=k.laudo.arc?` A idade mudou: confira a dentição no laudo (seria ${ARC[arcPor(idade(dad.nasc))].n.toLowerCase()}).`:'')}
+catch(x){if(edC==c)ms('Não salvou: '+(x.code=='permission-denied'?'só o administrador pode corrigir um cadastro.':erroTxt(x)))}finally{b.disabled=false}});
 async function novaVisita(k,tipo,ex={}){if(!navigator.onLine)throw new Error('sem internet. Tente de novo quando o sinal voltar.');const n=k.visita||1,d=ultData(k),dd=dias(d);
 await guardaVisita(k,k.laudo||{});
 await updateDoc(doc(db,'criancas',k.code),{visita:n+1,fotos:{},q:{},enviado:deleteField(),laudo:deleteField(),tipoVisita:tipo,anterior:d?d.toLocaleDateString('pt-BR'):'',diasDesde:dd,aberta:agora(),...ex});return n+1}

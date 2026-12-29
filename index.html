@@ -85,6 +85,16 @@
 <p class="msg" id="cOk" role="status"></p>
 </form>
 <div class="pn">
+<form id="fEd" class="pn hide" style="margin:0 0 16px">
+<h3>Corrigir o cadastro do <span class="code" id="dCod"></span></h3>
+<p class="msg">Só o administrador pode corrigir. As fotos e o laudo continuam os mesmos.</p>
+<div class="row"><div><label for="dNome">Nome</label><input id="dNome"></div><div><label for="dSob">Sobrenome</label><input id="dSob"></div></div>
+<div class="row"><div><label for="dNasc">Data de nascimento</label><input id="dNasc" type="date"></div><div><label for="dSexo">Sexo</label><select id="dSexo"><option>Feminino</option><option>Masculino</option></select></div></div>
+<div class="row"><div><label for="dSerie">Série</label><select id="dSerie"></select></div><div><label for="dTurma">Turma</label><input id="dTurma"></div></div>
+<label for="dEsc">Escola</label><input id="dEsc" list="escolas">
+<p id="dMsg" class="warn" role="status"></p>
+<button id="dOk">Salvar correção</button> <button type="button" class="s" id="dX">Cancelar</button>
+</form>
 <h2>Crianças cadastradas</h2>
 <input id="busca" placeholder="Buscar por código, nome ou escola" aria-label="Buscar">
 <div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Nome</th><th>Idade</th><th>Série / escola</th><th>Situação</th></tr></thead><tbody id="tLista"></tbody></table></div>
@@ -230,5 +240,5 @@
 <dialog id="dlg"><img id="dlgImg" alt=""><button id="dlgX">Fechar</button></dialog>
 <footer><div class="w rod"><span id="quem"></span><button type="button" class="s hide" id="btnSair">Sair</button></div></footer>
 <script type="module" src="instalar.js"></script>
-<script type="module" src="app.js?v=26"></script>
+<script type="module" src="app.js?v=27"></script>
 </body></html>

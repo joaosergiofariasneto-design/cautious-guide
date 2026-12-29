@@ -32,10 +32,26 @@ service cloud.firestore {
       allow create, update: if dentista();
       allow delete: if admin();
     }
-    // Demais dados (crianças, chave de nomes, fotos do banco)
+    // Ficha da criança: a equipe cadastra, fotografa e lauda; corrigir o cadastro é só do administrador.
+    // Escola, série e turma também mudam quando a equipe registra a visita seguinte (rotina de retorno)
+    function mudou() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function visitaSeguinte() { return request.resource.data.get('visita', 1) == resource.data.get('visita', 1) + 1; }
+    match /criancas/{id} {
+      allow read, create: if ativo();
+      allow update: if admin() || (ativo()
+        && !mudou().hasAny(['code', 'nasc', 'sexo', 'faixa', 'criado', 'por', 'origem', 'corrigido'])
+        && (!mudou().hasAny(['escola', 'serie', 'turma']) || visitaSeguinte()));
+      allow delete: if admin();
+    }
+    // Chave com os nomes: a equipe só acrescenta; trocar ou apagar é do administrador
+    match /chave/{id} {
+      allow read, create: if ativo();
+      allow update, delete: if admin();
+    }
+    // Demais dados (fotos do banco)
     match /{col}/{id} {
-      allow read, create, update: if ativo() && col != 'usuarios' && col != 'visitas';
-      allow delete: if admin() && col != 'usuarios' && col != 'visitas';
+      allow read, create, update: if ativo() && !(col in ['usuarios', 'visitas', 'criancas', 'chave']);
+      allow delete: if admin() && !(col in ['usuarios', 'visitas', 'criancas', 'chave']);
     }
   }
 }
