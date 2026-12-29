@@ -5,7 +5,7 @@ import { filtra, conta, repetidas, folha, planilha, brDia, SEM_ESCOLA } from './
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { waitForPendingWrites, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, updateDoc, getDoc, getDocs, onSnapshot, query, where, deleteField, writeBatch, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 
 const FOTOS=[
 {k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
@@ -48,7 +48,9 @@ const idN=k=>k.nasc?idade(k.nasc):parseInt(String(k.faixa||'').match(/\d+/)||8,1
 const semRede=e=>!navigator.onLine||(e&&(e.code=='unavailable'||/offline/i.test(e.message||'')));
 const erroTxt=e=>semRede(e)?'sem internet. Tente de novo quando o sinal voltar.':e.message;
 const nFotos=k=>FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).length;
-function sit(k){if(k.laudo&&k.laudo.importado&&!k.laudo.assinado)return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.resp)return['Em revisão: '+k.laudo.resp.nome,'t1'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
+/* laudo antigo da COMPASS vale como histórico, sem assinatura; qualquer outro importado ainda precisa do dentista */
+const antigo=l=>!!(l&&l.importado&&/compass/i.test(l.importado)&&!l.assinado);
+function sit(k){if(antigo(k.laudo))return['Importado (COMPASS)','t2'];if(k.laudo&&k.laudo.assinado)return['Laudo assinado','t2'];if(k.laudo&&k.laudo.resp)return['Em revisão: '+k.laudo.resp.nome,'t1'];if(k.laudo&&k.laudo.ia)return['Rascunho da IA','t1'];if(k.enviado)return['Aguardando laudo','t1'];if(nFotos(k))return['Fotos em andamento','t0'];return['Só cadastro','t0']}
 const nome=k=>CH[k.code]?CH[k.code].nome+' '+CH[k.code].sob:'(nome na chave)';
 const kid=c=>K.find(k=>k.code==c);
 const put=(c,patch)=>updateDoc(doc(db,'criancas',c),patch).catch(e=>flash('Erro ao salvar: '+e.message));
@@ -77,13 +79,18 @@ onAuthStateChanged(auth,u=>{unsub.forEach(f=>f());unsub=[];K=[];CH={};PEND=new S
 const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle('hide',!on);$('#mMenu').classList.toggle('hide',!on);if(!on)$('#mIni').classList.add('hide');$('#btnSair').classList.toggle('hide',!on);$('#quem').textContent=on?'Conectado: '+u.email:'';
 if(!on){EU=null;lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
+/* sem cadastro ativo: fecha as telas e tira os nomes da memória */
+function semAcesso(em){unsub.forEach(f=>f());unsub=[];EU=null;K=[];CH={};L=null;lcC='';$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));['#tLista','#capLista','#capQuem','#iCont','#tAt','#lBox','#printArea'].forEach(x=>{if($(x))$(x).innerHTML=''});flash('Este e-mail não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.')}
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
 catch(e){EU=null;if(semRede(e)){$('#nav').classList.add('hide');flash('Sem internet para conferir o seu acesso. Quando o sinal voltar, recarregue a página.');return}}
-if(!EU||EU.ativo===false){$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));flash('Este e-mail ainda não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.');return}
+if(!EU||EU.ativo===false){semAcesso(em);return}
 $('#quem').textContent='Conectado: '+EU.nome+' ('+({admin:'administrador',dentista:'dentista'}[EU.perfil]||EU.perfil)+')';
 document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('hide',!pode(a.getAttribute('href').slice(1))));
-unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{}));
+unsub.push(onSnapshot(collection(db,'usuarios'),s=>{EQ=s.docs.map(d=>d.data());const me=EQ.find(x=>x.email==em);
+/* perfil trocado ou acesso desativado com o app aberto: recomeça com as permissões novas */
+if(me&&!s.metadata.fromCache&&(me.perfil!=EU.perfil||me.ativo===false)){location.reload();return}
+if(me)EU=me;if((location.hash||'').slice(1)=='equipe')rEquipe()},e=>{if(e.code=='permission-denied')semAcesso(em)}));
 let a=0;const ok=()=>{if(++a>=2){ready=true;flash('');setTimeout(()=>rodaAuto(false),5000)}refresh()};let ga=0,gb=0;
 unsub.push(onSnapshot(collection(db,'criancas'),{includeMetadataChanges:true},s=>{NUV.criancas=!s.metadata.fromCache;PEND=new Set(s.docs.filter(d=>d.metadata.hasPendingWrites).map(d=>d.id));avisaPend();K=s.docs.map(d=>d.data()).filter(k=>k.code).sort((x,y)=>x.code<y.code?-1:1);if(!ga++)ok();else refresh()},e=>flash(e.code=='permission-denied'?'Este e-mail ainda não tem permissão. Peça ao João para liberar.':'Erro ao ler a nuvem: '+e.message)));
 unsub.push(onSnapshot(collection(db,'chave'),{includeMetadataChanges:true},s=>{NUV.chave=!s.metadata.fromCache;CH={};s.docs.forEach(d=>{const v=d.data();CH[v.code]=v});if(!gb++)ok();else refresh()},e=>{if(!gb++)ok()}));
@@ -124,7 +131,7 @@ if(retC)mostraRet()}
 let retC='',retExato=false,forcaNovo=false;
 function bloqueio(k){const n=k.visita||1;if(!k.enviado&&!nFotos(k))return'aberta';
 if(!k.enviado)return`A visita ${n} tem fotos em andamento. Termine as fotos e toque em "Concluir e enviar para laudo" antes de abrir outra visita.`;
-if(!(k.laudo&&(k.laudo.assinado||k.laudo.importado)))return`O laudo da visita ${n} ainda não foi assinado. Assine na aba 3 (Laudo) antes de abrir a nova visita.`;return''}
+if(!(k.laudo&&(k.laudo.assinado||antigo(k.laudo))))return`O laudo da visita ${n} ainda não foi assinado. Assine na aba 3 (Laudo) antes de abrir a nova visita.`;return''}
 function mostraRet(){const b=$('#cRet'),k=kid(retC),esc0=$('#rTipo')&&b.dataset.c==retC?$('#rTipo').value:'';b.dataset.c=retC;if(!k){retC='';b.classList.add('hide');b.innerHTML='';return}
 const n=k.visita||1,d=ultData(k),dd=dias(d),t=tipoPor(dd),err=bloqueio(k),m=Math.round(PRAZO_RETORNO/30),sel=esc0||t;b.classList.remove('hide');
 b.innerHTML=`<b>${retExato?'Este paciente já está cadastrado':'Paciente selecionado'}: <span class="code">${esc(k.code)}</span></b> · ${esc(nome(k))}, ${esc(ida(k))}<br><span class="msg">${esc(visTxt(k))} · última em ${d?d.toLocaleDateString('pt-BR'):'?'} (${tempo(dd)})</span>
@@ -263,7 +270,7 @@ document.querySelectorAll('#tLaudo tr.pick').forEach(r=>{const go=()=>abreLaudo(
 const ae=document.activeElement;const sv=(kid(lcC)||{}).laudo||{},em=x=>(x&&x.resp&&x.resp.email)||'';
 /* outro dentista assumiu, assinaram ou chegou o rascunho: a tela aberta tem de acompanhar */
 const mudou=!!L&&(em(sv)!=em(L)||!!sv.assinado!=!!L.assinado||!!sv.ia!=!!L.ia)&&!tmr;if(mudou){L=null;abreLaudo(lcC);return}
-if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
+if(lcC&&!(fromSnap&&(Date.now()-lastLocal<4000||($('#lAss')&&$('#lAss').dataset.ok)||($('#lBox').contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)))))abreLaudo(lcC,true)}
 let pendL=null;
 function gravaL(){clearTimeout(tmr);tmr=null;const g=pendL;pendL=null;if(g)put(g.c,{laudo:g.v})}
 function salvaL(now){lastLocal=Date.now();if(pendL&&pendL.c!=lcC)gravaL();clearTimeout(tmr);pendL={c:lcC,v:JSON.parse(JSON.stringify(L))};tmr=setTimeout(gravaL,now?0:700);$('#ficha').textContent=ficha()}
@@ -309,12 +316,27 @@ try{if(!navigator.onLine)throw new Error('offline');const novo=await runTransact
 l.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){l.dent=EU.nome;l.cro=croTxt(EU)}l.hist=(l.hist||[]).concat({a:antes?'assumiu o caso':'pegou o caso',por:euNome(),email:me,quando:agora()});t.update(rf,{laudo:l});return l});
 if(lcC==code){L=novo;abreLaudo(code,true,true)}}
 catch(e){if(lcC==code&&$('#lMsg')){$('#lMsg').textContent='Não foi possível pegar: '+erroTxt(e);pg.disabled=false}}});
-const so=$('#lSolta');so&&so.addEventListener('click',()=>{delete L.resp;hist('devolveu para a fila');salvaL(1);redraw()});
-const a=$('#lAss');a&&a.addEventListener('click',()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if((k.visita||1)>1&&!L.evol)f.push('evolução do quadro (melhora, estável ou piora)');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.conc||'').trim())f.push('conclusão');if(!(L.cont||'').trim())f.push('cuidados em casa');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
-if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}L.assinado=agora();L.assinadoPor=me;hist('assinou');salvaL(1);guardaVisita(k,L).catch(()=>{});redraw()});
+const so=$('#lSolta');so&&so.addEventListener('click',()=>{delete L.resp;L.dent=L.cro='';hist('devolveu para a fila');salvaL(1);redraw()});
+const a=$('#lAss');a&&a.addEventListener('click',async()=>{L.dent=EU.nome;L.cro=croTxt(EU);const f=[];if(!L.ia){$('#lMsg').textContent='Aguarde o rascunho da IA antes de assinar. Todo laudo passa pela IA e depois pela dentista.';return}if(!L.risco)f.push('risco');if(!L.orto)f.push('ortodontia');if((k.visita||1)>1&&!L.evol)f.push('evolução do quadro (melhora, estável ou piora)');if(!(L.dir||'').trim())f.push('direcionamento');if(!(L.conc||'').trim())f.push('conclusão');if(!(L.cont||'').trim())f.push('cuidados em casa');if(!(L.dent||'').trim())f.push('nome do dentista');if(!/\d{3,}/.test(L.cro||''))f.push('número do CRO');
+if(f.length){$('#lMsg').textContent='Falta preencher: '+f.join(', ')+'.';return}
+/* dois toques: o primeiro mostra em nome de quem e em qual conta o laudo vai ser assinado */
+if(!a.dataset.ok){a.dataset.ok=Date.now();a.textContent='Confirmar assinatura';$('#lMsg').textContent=`Você está na conta ${me}. Ao confirmar, ${EU.nome} (${croTxt(EU)}) declara que conferiu as fotos e o texto deste laudo.`;return}
+if(Date.now()-a.dataset.ok<800)return;
+const box=$('#lBox'),dent=L.dent,cro=L.cro;box.inert=true;$('#lMsg').textContent='Assinando…';
+try{if(!navigator.onLine)throw new Error('offline');if(tmr)gravaL();
+/* o que foi digitado chega à nuvem antes, para nunca passar por cima da assinatura */
+await Promise.race([waitForPendingWrites(db),new Promise((_,x)=>setTimeout(()=>x(new Error('a internet está lenta. Tente de novo.')),15e3))]);
+const S=JSON.parse(JSON.stringify(L));S.assinado=agora();S.assinadoPor=me;S.hist=(S.hist||[]).concat({a:'assinou',por:dent,email:me,quando:S.assinado});
+/* confere na nuvem: o caso ainda é meu e o meu cadastro ainda é o que aparece no botão. Laudo e visita são gravados juntos */
+await runTransaction(db,async t=>{const rf=doc(db,'criancas',code),l=((await t.get(rf)).data()||{}).laudo||{},u=(await t.get(doc(db,'usuarios',me))).data()||{};
+if(l.assinado)throw new Error('o laudo já foi assinado');if(!l.resp||l.resp.email!=me)throw new Error(l.resp?l.resp.nome+' assumiu este caso':'o caso voltou para a fila');
+if(u.ativo===false||u.nome!=dent||croTxt(u)!=cro)throw new Error('o seu cadastro mudou. Recarregue a página e confira o nome e o CRO');
+t.update(rf,{laudo:S});t.set(refVisita(k),dadosVisita(k,S))});
+if(lcC==code){L=S;abreLaudo(code,true,true)}}
+catch(e){if(lcC==code&&$('#lMsg'))$('#lMsg').textContent='Não assinou: '+erroTxt(e)}finally{box.inert=false}});
 const nv=$('#lNova');nv&&nv.addEventListener('click',async()=>{if(nv.dataset.ok!=='1'){nv.dataset.ok='1';nv.textContent='Confirmar nova visita';$('#lMsg').textContent=`Isto guarda a visita ${k.visita||1} no banco de imagens e libera o ${k.code} para novas fotos no celular. Clique de novo para confirmar.`;return}
 nv.disabled=true;try{const tp=tipoPor(dias(ultData(k)));k.laudo=L;await novaVisita(k,tp);lcC='';L=null;$('#lBox').innerHTML=`<p class="msg">Visita guardada. O ${esc(k.code)} já aparece no celular para as fotos da visita ${(k.visita||1)+1} (${TIPO[tp]}). Para trocar o tipo, use a aba Cadastro.</p>`}catch(e){nv.disabled=false;$('#lMsg').textContent='Não salvou: '+erroTxt(e)}});
-const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};if(ehDent){L.dent=EU.nome;L.cro=croTxt(EU)}hist('reabriu para corrigir');salvaL(1);redraw()});
+const rb=$('#lReabrir');rb&&rb.addEventListener('click',()=>{if(L.assinadoPor&&L.assinadoPor!=me&&EU.perfil!='admin'){$('#lMsg').textContent='Só quem assinou, ou o administrador, pode reabrir este laudo.';return}delete L.assinado;L.resp={email:me,nome:euNome(),quando:agora()};delete L.assinadoPor;L.dent=ehDent?EU.nome:'';L.cro=ehDent?croTxt(EU):'';hist('reabriu para corrigir');salvaL(1);redraw()});
 $('#lPrint').addEventListener('click',imprime);
 $('#lCopy').addEventListener('click',()=>{navigator.clipboard.writeText(ficha()).then(()=>$('#cpMsg').textContent='Copiada.',()=>$('#cpMsg').textContent='Não foi possível copiar.')})}
 async function imprime(){if(!L)return;const cod=lcC,k=kid(cod)||{},ms=t=>{if(lcC==cod&&$('#cpMsg'))$('#cpMsg').textContent=t};
@@ -322,7 +344,7 @@ if(!L.ia&&!L.assinado){ms('Aguardando o rascunho da IA. Sem ele a folha sairia v
 let fotos;const virar=!$('#lVira')||$('#lVira').checked;try{fotos=(await Promise.all(FOTOS.filter(f=>k.fotos&&k.fotos[f.k]).map(async f=>{const u=await thumb(cod,f.k);return{src:u&&virar?await deita(u):u,t:f.t}}))).filter(f=>f.src);
 if((k.visita||1)>1&&!prevDe(k)){const v=await getDoc(doc(db,'visitas',`${cod}_V${k.visita-1}`));PREV[`${cod}_V${k.visita-1}`]=v.exists()?v.data():null}}
 catch(e){ms('Não imprimi: as fotos não carregaram. Confira a internet e tente de novo.');return}
-if(lcC!=cod||!L)return;const p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor);
+if(lcC!=cod||!L)return;const p=prevDe(k),pl=(p&&p.laudo)||{},u=L.assinado&&EQ.find(x=>x.email==L.assinadoPor&&croTxt(x)==L.cro);/* a imagem só sai se ainda for do mesmo dentista */
 let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
 pa.innerHTML=montaLaudo({est:EST,arc:ARC[L.arc||arcPor(idN(k))],dentes:L.dentes,obs:L.obs,dir:L.dir,conc:L.conc,cont:L.cont,
 code:k.code,sexo:k.sexo,idade:k.nasc?idade(k.nasc,dBr(k.enviado)||undefined)+' anos':k.faixa||'Não informada',visita:visTxt(k),fotosEm:String(Object.values(k.fotos||{})[0]?.quando||'').split(',')[0],
@@ -333,7 +355,9 @@ comp:(k.visita||1)>1?{evol:EVOL[L.evol]||'a definir',data:k.anterior,antes:RNM[p
 assinado:L.assinado,assinatura:u&&u.assinatura,dent:L.dent,cro:L.cro});
 const uma=await ajustaPagina(pa);ms(uma?'':'Este laudo tem texto demais para uma página e vai sair em mais de uma. Para caber, encurte as observações.');
 const t0=document.title;document.title=('Laudo '+k.code+(CH[k.code]?' - '+nome(k):'')+(L.assinado?'':' - RASCUNHO')).replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>document.title=t0,{once:true});setTimeout(()=>window.print(),300)}
-function guardaVisita(k,lv){const n=k.visita||1;return setDoc(doc(db,'visitas',`${k.code}_V${n}`),{code:k.code,visita:n,idade:idade(k.nasc),faixa:k.nasc?'':k.faixa||'',sexo:k.sexo||'',escola:k.escola||'',serie:k.serie||'',turma:k.turma||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
+const refVisita=k=>doc(db,'visitas',`${k.code}_V${k.visita||1}`);
+const dadosVisita=(k,lv)=>{const n=k.visita||1;return{code:k.code,visita:n,idade:idade(k.nasc),faixa:k.nasc?'':k.faixa||'',sexo:k.sexo||'',escola:k.escola||'',serie:k.serie||'',turma:k.turma||'',enviado:k.enviado||'',tipo:k.tipoVisita||'primeira',anterior:k.anterior||'',diasDesde:k.diasDesde??null,laudo:JSON.parse(JSON.stringify(lv||{}))}};
+function guardaVisita(k,lv){return setDoc(refVisita(k),dadosVisita(k,lv)).catch(e=>{flash('Erro ao guardar a visita: '+e.message);throw e})}
 /* banco de imagens */
 let bcC='',bcPos='';
 function rBanco(fromSnap){const Ls=K.filter(k=>k.enviado||(k.visita||1)>1);$('#tBanco').innerHTML=Ls.map(k=>{const n=(k.visita||1)-(k.enviado?0:1);return`<tr class="pick" data-c="${esc(k.code)}" tabindex="0"><td class="code">${esc(k.code)}</td><td>${esc(ida(k))}</td><td>${n}</td></tr>`}).join('')||'<tr><td colspan="3" class="msg">Ainda não há fotos no banco.</td></tr>';
@@ -346,7 +370,7 @@ if(bcC!=code)return;const V={};fs.forEach(d=>{const x=d.data();(V[x.visita]=V[x.
 if(k&&k.laudo&&V[k.visita||1])V[k.visita||1].atual=k.laudo;
 const ns=Object.keys(V).map(Number).sort((a,b)=>a-b);if(!ns.length){$('#bBox').innerHTML='<p class="msg">Sem fotos guardadas para este código.</p>';return}
 const nm={baixo:'Baixo',moderado:'Moderado',alto:'Alto'};
-const cab=n=>{const x=V[n],l=x.atual||(x.v&&x.v.laudo)||{},q=Object.values(x.f)[0];const tp=n==(k&&k.visita||1)&&k?k.tipoVisita:x.v&&x.v.tipo;return`<th>Visita ${n}${tp&&tp!='primeira'?`<br><span class="msg">${esc(TIPO[tp]||tp)}</span>`:''}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':l.importado?' (COMPASS)':' (não assinado)'}</span></th>`};
+const cab=n=>{const x=V[n],l=x.atual||(x.v&&x.v.laudo)||{},q=Object.values(x.f)[0];const tp=n==(k&&k.visita||1)&&k?k.tipoVisita:x.v&&x.v.tipo;return`<th>Visita ${n}${tp&&tp!='primeira'?`<br><span class="msg">${esc(TIPO[tp]||tp)}</span>`:''}<br><span class="msg">${esc(q?q.quando.split(',')[0]:'')}${x.v&&fx(x.v)?' · '+esc(fx(x.v)):''}</span><br><span class="msg">Risco: ${nm[l.risco]||'sem laudo'}${l.assinado?'':antigo(l)?' (COMPASS)':' (não assinado)'}</span></th>`};
 $('#bBox').innerHTML=`<h2><span class="code">${esc(code)}</span> · ${ns.length} visita(s)</h2><p class="msg">Cada coluna é uma visita. Clique na foto para ampliar.</p><div class="scroll"><table class="bcmp"><thead><tr><th></th>${ns.map(cab).join('')}</tr></thead><tbody>${FOTOS.map(f=>`<tr><th>${f.t}</th>${ns.map(n=>{const p=V[n].f[f.k];return`<td>${p?`<img src="${p.img}" alt="${f.t}, visita ${n}">`:'<span class="msg">sem foto</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
 document.querySelectorAll('#bBox img').forEach(zoom)}
 let IMP=null;
@@ -355,13 +379,15 @@ $('#impInfo').textContent=j.atualizar.length?`${j.origem}: ${j.atualizar.length}
 $('#impIr').addEventListener('click',async()=>{if(!IMP)return;$('#impIr').disabled=true;$('#impArq').disabled=true;let ok=0,pul=0,err=0;const N=IMP.casos.length,O=IMP.origem;
 for(const [i,c] of IMP.casos.entries()){$('#impSt').textContent=`Importando ${i+1} de ${N}…`;try{
  if(kid(c.code)||(await getDoc(doc(db,'criancas',c.code))).exists()){pul++;continue}
- const L={arc:c.arc,dentes:c.dentes||{},img:['boa','regular','refazer'].includes(c.img)?c.img:'regular',risco:c.risco||'',orto:c.orto||'',obs:[...(c.extras||[]),c.obs].filter(Boolean).join('. '),dir:c.dir||'',dent:'',cro:'',importado:O,ia:{quando:c.data||'sem data',nota:`Importado do ${O}.`+(c.aviso?' '+c.aviso:'')}};
+ const L={arc:c.arc,dentes:c.dentes||{},img:['boa','regular','refazer'].includes(c.img)?c.img:'regular',risco:c.risco||'',orto:c.orto||'',obs:[...(c.extras||[]),c.obs].filter(Boolean).join('. '),dir:c.dir||'',conc:c.conc||'',cont:c.cont||'',dent:'',cro:'',importado:O,ia:{quando:c.data||'sem data',nota:`Importado do ${O}.`+(c.aviso?' '+c.aviso:'')}};
  const fotos={};
  for(const [k,img] of Object.entries(c.fotos)){await setDoc(doc(db,'banco',`${c.code}_V1_${k}`),{code:c.code,visita:1,k,img,quando:c.data||'',idade:'',faixa:c.faixa||'',sexo:c.sexo||'',origem:O});fotos[k]={quando:c.data||''}}
  await setDoc(doc(db,'visitas',`${c.code}_V1`),{code:c.code,visita:1,idade:'',faixa:c.faixa||'',sexo:c.sexo||'',enviado:c.data||'',laudo:L,origem:O});
  await setDoc(doc(db,'criancas',c.code),{code:c.code,nasc:'',faixa:c.faixa||'',sexo:c.sexo||'',serie:'',turma:'',escola:'',tcle:false,origem:O,visita:1,fotos,q:{},enviado:c.data||'importado',laudo:L,criado:agora(),por:auth.currentUser.email});ok++}catch(e){err++}}
-let at=0,ass=0;for(const u of IMP.atualizar){try{const k=(await getDoc(doc(db,'criancas',u.code))).data();if(!k){err++;continue}if(k.laudo&&k.laudo.assinado){ass++;continue}
- const ant=k.laudo||{};await updateDoc(doc(db,'criancas',u.code),{laudo:{...u.laudo,dent:ant.dent||'',cro:ant.cro||'',ia:{quando:agora(),nota:u.nota||('Rascunho revisado: '+IMP.origem)}}});at++}catch(e){err++}}
+let at=0,ass=0;for(const u of IMP.atualizar){try{
+/* só troca o texto: quem está com o caso e o histórico continuam */
+ const r=await runTransaction(db,async t=>{const rf=doc(db,'criancas',u.code),k=(await t.get(rf)).data();if(!k)throw new Error('sem cadastro');const ant=k.laudo||{};if(ant.assinado)return'ass';
+ t.update(rf,{laudo:{...u.laudo,dent:ant.dent||'',cro:ant.cro||'',...(ant.resp?{resp:ant.resp}:{}),...(ant.hist?{hist:ant.hist}:{}),...(ant.importado?{importado:ant.importado}:{}),ia:{quando:agora(),nota:u.nota||('Rascunho revisado: '+IMP.origem)}}});return'at'});r=='ass'?ass++:at++}catch(e){err++}}
 if(IMP.atualizar.length){$('#impSt').textContent=`Pronto: ${at} laudo(s) atualizado(s)`+(ass?`, ${ass} já assinado(s) (não mexi)`:'')+(err?`, ${err} com erro`:'')+'.';$('#impArq').disabled=false;return}
 $('#impSt').textContent=`Pronto: ${ok} importados, ${pul} já existiam, ${err} com erro.`;$('#impArq').disabled=false});
 $('#bPos').addEventListener('change',async()=>{bcPos=$('#bPos').value;if(!bcPos){$('#bGal').innerHTML='';return}$('#bGal').innerHTML='<p class="msg">Carregando…</p>';
@@ -376,7 +402,7 @@ $('#dlgX').addEventListener('click',()=>$('#dlg').close());
 /* lista de crianças atendidas: visita atual vem da ficha; as anteriores, do histórico de visitas */
 let VANT={},lsFalta=0,lsBusca=false,lsAt=[];
 const diaIso=s=>{const d=dBr(s);return d?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:''};
-const laudoTxt=l=>l&&l.assinado?'Assinado':l&&l.importado?'Importado':'Aguardando';
+const laudoTxt=l=>l&&l.assinado?'Assinado':antigo(l)?'Importado':'Aguardando';
 async function buscaAnt(){if(lsBusca)return;const f=[];K.forEach(k=>{for(let n=1;n<(k.visita||1);n++)if(VANT[k.code+'_V'+n]===undefined)f.push(k.code+'_V'+n)});if(!f.length){lsFalta=0;return}
 lsBusca=true;let e=0;await Promise.all(f.map(id=>getDoc(doc(db,'visitas',id)).then(s=>{VANT[id]=s.exists()?s.data():null},()=>e++)));lsBusca=false;lsFalta=e;if(EU&&vista()=='lista')pintaLista()}
 function atendimentos(){const o=[];K.forEach(k=>{const add=(n,v,tipo)=>o.push({code:k.code,visita:n,nome:nome(k),chave:nomeK(k),nasc:k.nasc||'',faixa:k.faixa||'',escola:v.escola||k.escola||SEM_ESCOLA,turma:[v.serie||k.serie,v.serie?v.turma:k.turma].filter(Boolean).join(' '),dia:diaIso(v.enviado),tipo:TIPO[tipo||'primeira']||tipo,laudo:laudoTxt(v.laudo)});
@@ -384,11 +410,12 @@ for(let n=1;n<(k.visita||1);n++){const v=VANT[k.code+'_V'+n];if(v&&v.enviado)add
 if(k.enviado)add(k.visita||1,k,k.tipoVisita)});return o}
 const lsF=()=>({escola:$('#lsEsc').value,turma:$('#lsTur').value,de:$('#lsDe').value,ate:$('#lsAte').value});
 function opcoes(s,todos,vs){const e=$(s),v=e.value,l=[...new Set(vs)].filter(Boolean).sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));e.innerHTML=`<option value="">${todos}</option>`+l.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');e.value=l.includes(v)?v:''}
-function rLista(){pintaLista();if(ready)buscaAnt()}
+function rLista(){if(ready)buscaAnt();pintaLista()}
 function pintaLista(){const t=atendimentos();opcoes('#lsEsc','Todas as escolas',t.map(a=>a.escola));opcoes('#lsTur','Todas as turmas',t.filter(a=>!$('#lsEsc').value||a.escola==$('#lsEsc').value).map(a=>a.turma));
 const f=lsF(),l=lsAt=ready?filtra(t,f):[],r=repetidas(l),av=[];
 if(f.de&&f.ate&&f.de>f.ate)av.push('A data "De" está depois da data "Até".');
 if(r.length)av.push(`Mesmo nome em mais de um cadastro: ${r.join('; ')}. Se for a mesma criança, ela está contada mais de uma vez.`);
+if(lsBusca)av.push('Buscando as visitas anteriores…');
 if(lsFalta)av.push(`Faltam ${lsFalta} visita(s) anterior(es) que não carregaram. Confira a internet e abra a lista de novo.`);
 if(ready&&!(NUV.criancas&&NUV.chave))av.push('Mostrando o que está guardado neste aparelho. Com internet, a lista se completa.');
 $('#lsTot').textContent=ready?conta(l):'Carregando da nuvem…';$('#lsAv').textContent=av.join(' ');$('#lsImp').disabled=$('#lsCsv').disabled=!l.length||lsBusca;
@@ -411,7 +438,13 @@ $('#eLimpa').addEventListener('click',limpaEq);
 $('#eAss').addEventListener('change',()=>{const f=$('#eAss').files[0];if(!f)return;const im=new Image();im.onload=()=>{const W=500,sc=Math.min(1,W/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);eAssUrl=c.toDataURL('image/jpeg',.85);$('#eAssV').innerHTML=`<img src="${eAssUrl}" alt="Assinatura" style="max-height:60px;background:#fff">`;URL.revokeObjectURL(im.src)};im.src=URL.createObjectURL(f)});
 $('#fEq').addEventListener('submit',async e=>{e.preventDefault();const em=$('#eEmail').value.trim().toLowerCase(),p=$('#ePerfil').value,cro=$('#eCro').value.replace(/\D/g,'');
 if(p=='dentista'&&cro.length<3){$('#eMsg').textContent='Dentista precisa do número do CRO.';return}
-const old=EQ.find(x=>x.email==em)||{};const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
+let old,ha;try{const d=await getDoc(doc(db,'usuarios',em));ha=d.exists();old=ha?d.data():{}}catch(err){$('#eMsg').textContent='Não salvou: '+erroTxt(err);return}
+/* um cadastro por e-mail: sem passar por "Editar", nunca troca o cadastro de outra pessoa */
+if(ha&&!$('#eEmail').disabled){const q=old.nome||em;$('#eMsg').textContent=`Este e-mail já é de ${q}. Cada pessoa precisa do próprio e-mail Google. Para mudar o cadastro de ${q}, toque em "Editar" na lista.`;return}
+if(em==auth.currentUser.email.toLowerCase()&&p!='admin'){$('#eMsg').textContent='Este é o seu cadastro. Se virar Dentista, você perde esta aba. Peça a outro administrador, se for isso mesmo.';return}
+const uf=($('#eUf').value||'PE').toUpperCase(),dono=cro&&EQ.find(x=>x.email!=em&&x.ativo!==false&&x.cro==cro&&(x.uf||'PE').toUpperCase()==uf);
+if(dono){$('#eMsg').textContent=`O CRO-${uf} ${cro} já está no cadastro de ${dono.nome} (${dono.email}). Só o próprio dentista assina com o CRO dele.`;return}
+const u={...old,email:em,nome:$('#eNome').value.trim(),perfil:p,cro,uf:($('#eUf').value||'PE').toUpperCase(),ativo:old.ativo!==false,assinatura:eAssUrl||'',atualizado:agora()};if(!old.criado)u.criado=agora();
 try{await setDoc(doc(db,'usuarios',em),u);limpaEq();$('#eMsg').textContent='';flash('Salvo: '+u.nome)}catch(err){$('#eMsg').textContent='Não salvou: '+err.message}});
 
 /* cópia de segurança (só administrador, só no computador): sozinha no fim do dia, na pasta escolhida uma vez.
