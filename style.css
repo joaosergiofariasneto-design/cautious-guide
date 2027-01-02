@@ -153,3 +153,16 @@ main{padding-top:16px}.pn{padding:16px;border-radius:18px}
 .lsf-h{display:flex;justify-content:space-between;color:#444}.lsf table{font-size:9pt;margin:3mm 0}.lsf th,.lsf td{padding:1.5mm;border-bottom:.2mm solid #bbb}.lsf th{color:#1c1c1c;font-size:9pt;border-bottom:.4mm solid #444}.lsf td:nth-child(1),.lsf td:last-child{white-space:nowrap}.lsf tr{break-inside:avoid}.lsf .lsf-r{font-size:8pt;color:#444}
 @media(max-width:640px){#v-lista thead{display:none}#v-lista tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--ln)}#v-lista td{border:0;padding:0}#v-lista td[colspan]{grid-column:1/-1}#v-lista td:nth-child(2){grid-row:2}#v-lista td:nth-child(3){grid-area:2/2;text-align:right}#v-lista td:nth-child(4){grid-area:1/2;text-align:right}#v-lista p>button{width:100%;margin-bottom:8px}}
 .trava{margin:16px 0;border-left:5px solid var(--ac)}.trava button{margin-top:10px}textarea:disabled{opacity:.75;cursor:not-allowed}
+/* resultado por escola (folha A4 com gráficos) */
+.rs{color:#1c1c1c;background:#fff;font:10.5pt/1.4 Arial,"Liberation Sans",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rs p{margin:0 0 1mm}.rs em{font-style:normal;color:#555}.rs h1{font-size:20pt;margin:3mm 0 1mm}.rs h2{font-size:13pt;margin:6mm 0 1mm}
+.rs-h{display:flex;justify-content:space-between;color:#444}.rs-pv{border:.5mm solid #7a1a09;color:#7a1a09;border-radius:1mm;padding:.5mm 2mm}.rs .rs-e{font-size:12.5pt}
+.rs-k{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin:4mm 0 2mm}.rs-k>div{border:.3mm solid #ccc;border-top:2mm solid;border-radius:1mm;padding:2.5mm 3.5mm}
+.rs-k span{font-weight:700}.rs-k strong{display:block;font-size:28pt;line-height:1.1}.rs-k p{margin:1mm 0 0}
+.rs-k .rs-k2{border-top-color:#c8371e}.rs-k .rs-k1{border-top-color:#e0a100}.rs-k .rs-k0{border-top-color:#2f7d3b}
+.rs-c2{background:#c8371e;color:#fff}.rs-c1{background:#e0a100;color:#1c1c1c}.rs-c0{background:#2f7d3b;color:#fff}
+.rs-s{color:#555}.rs-g,.rs-t{display:grid;gap:2.2mm 4mm;align-items:center;margin-top:2.5mm}.rs-g{grid-template-columns:66mm 1fr}.rs-t{grid-template-columns:30mm 1fr}
+.rs-g div{display:flex;align-items:center;gap:1.5mm;border-left:.3mm solid #888;padding-right:24mm}.rs-g i{height:5mm;background:#2370cd;border-radius:0 1mm 1mm 0;flex:none}.rs-g b,.rs-g em{flex:none;white-space:nowrap}
+.rs-b{display:flex;gap:.5mm;height:6.5mm}.rs-b i{font:700 10pt/6.5mm Arial,"Liberation Sans",sans-serif;text-align:center;border-radius:.6mm;min-width:0}
+.rs-l{display:flex;gap:6mm}.rs-l i{display:inline-block;width:3.5mm;height:3.5mm;border-radius:.6mm;margin-right:1.5mm;vertical-align:-.4mm}
+.rs ul{margin:1mm 0 0;padding-left:5mm}.rs li{margin:0 0 1mm}.rs .rs-r{margin-top:5mm;padding-top:2mm;border-top:.3mm solid #bbb;font-size:8.5pt;color:#555}.rs h2,.rs-t,.rs-g,.rs-k{break-inside:avoid}.rs h2{break-after:avoid}
