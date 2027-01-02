@@ -166,3 +166,4 @@ main{padding-top:16px}.pn{padding:16px;border-radius:18px}
 .rs-b{display:flex;gap:.5mm;height:6.5mm}.rs-b i{font:700 10pt/6.5mm Arial,"Liberation Sans",sans-serif;text-align:center;border-radius:.6mm;min-width:0}
 .rs-l{display:flex;gap:6mm}.rs-l i{display:inline-block;width:3.5mm;height:3.5mm;border-radius:.6mm;margin-right:1.5mm;vertical-align:-.4mm}
 .rs ul{margin:1mm 0 0;padding-left:5mm}.rs li{margin:0 0 1mm}.rs .rs-r{margin-top:5mm;padding-top:2mm;border-top:.3mm solid #bbb;font-size:8.5pt;color:#555}.rs h2,.rs-t,.rs-g,.rs-k{break-inside:avoid}.rs h2{break-after:avoid}
+#rsVer .rs{min-width:186mm;max-width:186mm;padding:6mm 0}

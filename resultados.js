@@ -50,7 +50,7 @@ export function folhaEscola(d) {
   return `<div class="rs"><p class="rs-h"><b>Sorriso Saudável Technology</b><span>${d.previa ? '<b class="rs-pv">PRÉVIA · não enviar</b>' : 'Laudos assinados pelo dentista'}</span></p>
 <h1>Resultado da triagem bucal</h1>
 <p class="rs-e"><b>${esc(d.escola)}</b>${d.cidade ? ' · ' + esc(d.cidade) : ''}</p>
-<p>${pl(n, 'criança avaliada', 'crianças avaliadas')} por fotos${d.datas ? ', ' + esc(d.datas) : ''}. ${d.previa ? `<b>${pl(r.assinados, 'laudo assinado', 'laudos assinados')} pelo dentista; ${n - r.assinados} ainda em revisão.</b>` : d.fora ? `Outros ${d.fora} laudos ainda estão em revisão e não entram nestes números.` : ''}</p>
+<p>${pl(n, 'criança avaliada', 'crianças avaliadas')} por fotos${d.datas ? ', ' + esc(d.datas) : ''}. ${d.previa ? `<b>${pl(r.assinados, 'laudo assinado', 'laudos assinados')} pelo dentista; ${n - r.assinados} ainda em revisão.</b>` : d.fora ? `${d.fora == 1 ? 'Mais 1 criança foi fotografada; o laudo dela ainda está em revisão e não entra' : `Mais ${d.fora} crianças foram fotografadas; os laudos delas ainda estão em revisão e não entram`} nestes números.` : ''}</p>
 <div class="rs-k">${N.map(([t, i, s]) => `<div class="rs-k${i}"><span>${t}</span><strong>${r.nv[i]}</strong><em>${pc[i]}% das crianças</em><p>${s}</p></div>`).join('')}</div>
 ${r.sem ? `<p>${pl(r.sem, 'criança ficou', 'crianças ficaram')} sem resultado: as fotos precisam ser refeitas.</p>` : ''}
 <h2>O que apareceu nas fotos</h2><p class="rs-s">Número de crianças com cada achado. A mesma criança pode estar em mais de uma linha.</p>
@@ -64,5 +64,5 @@ ${mostra ? `<h2>Resultado por turma</h2><p class="rs-l">${N.map(x => `<span><i c
     'Reforçar na escola a escovação com creme dental com flúor, todos os dias.'
   ].filter(Boolean).map(x => `<li>${x}</li>`).join('')}</ul>
 <p class="rs-r">Triagem por imagem, com apoio de IA${d.previa ? '' : ' e revisão do cirurgião-dentista'}: não substitui o exame clínico. "Suspeito" quer dizer que o dentista precisa confirmar no exame. Os números valem só para as crianças avaliadas, não para a escola inteira. Folha sem nomes nem códigos de crianças. Gerada em ${esc(d.quando)}.</p>
-</div><style>@page{size:A4 portrait;margin:12mm}</style>`;
+</div>`;
 }
