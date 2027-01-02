@@ -1,6 +1,7 @@
 import { firebaseConfig } from './config.js';
 import { boca, onde } from './posicoes.js';
 import { montaLaudo, ajustaPagina, deita, nivel, NIVEL } from './laudo.js?v=3';
+import { folhaEscola, MIN_TURMA } from './resultados.js';
 import { filtra, conta, repetidas, folha, planilha, brDia, SEM_ESCOLA } from './lista.js';
 import { fazCopia, baixa, confere, recupera, resumo, temPasta, estadoAuto, escolhePasta, liberaPasta, vencida, copiaDoDia } from './copia.js?v=2';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
@@ -33,7 +34,7 @@ if(!firebaseConfig){flash('Falta configurar a nuvem (config.js).');throw new Err
 const app=initializeApp(firebaseConfig),auth=getAuth(app);
 const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
 let K=[],PEND=new Set(),CH={},NUV={},ready=false,unsub=[],EU=null,EQ=[];
-const VIEWS=['inicio','cadastro','captura','laudo','banco','lista','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco','lista']};
+const VIEWS=['inicio','cadastro','captura','laudo','banco','lista','resultados','equipe'],PERM={admin:VIEWS,dentista:['inicio','cadastro','captura','laudo','banco','lista']};
 /* aba aberta; sem endereço, o celular começa no Início e o PC no Cadastro */
 const vista=()=>{const h=(location.hash||'').slice(1);return pode(h)?h:matchMedia('(max-width:860px)').matches?'inicio':'cadastro'};
 const pode=v=>!!EU&&(PERM[EU.perfil]||[]).includes(v);
@@ -81,7 +82,7 @@ const on=!!u;$('#login').classList.toggle('hide',on);$('#nav').classList.toggle(
 if(!on){EU=null;fechaEd();lembraCopia();VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));return}
 iniciaSessao(u)});
 /* sem cadastro ativo: fecha as telas e tira os nomes da memória */
-function semAcesso(em){unsub.forEach(f=>f());unsub=[];EU=null;K=[];CH={};L=null;lcC='';fechaEd();$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));['#tLista','#capLista','#capQuem','#iCont','#tAt','#lBox','#printArea'].forEach(x=>{if($(x))$(x).innerHTML=''});flash('Este e-mail não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.')}
+function semAcesso(em){unsub.forEach(f=>f());unsub=[];EU=null;K=[];CH={};L=null;lcC='';fechaEd();$('#nav').classList.add('hide');VIEWS.forEach(x=>$('#v-'+x).classList.add('hide'));['#tLista','#capLista','#capQuem','#iCont','#tAt','#lBox','#rsVer','#printArea'].forEach(x=>{if($(x))$(x).innerHTML=''});flash('Este e-mail não está liberado na equipe. Peça ao administrador para cadastrar '+em+' na aba Equipe.')}
 async function iniciaSessao(u){const em=u.email.toLowerCase();
 try{const d=await getDoc(doc(db,'usuarios',em));if(d.exists())EU=d.data();else{EU={email:em,nome:u.displayName||em,perfil:'admin',ativo:true,cro:'',uf:'PE',criado:agora()};await setDoc(doc(db,'usuarios',em),EU)}}
 catch(e){EU=null;if(semRede(e)){$('#nav').classList.add('hide');flash('Sem internet para conferir o seu acesso. Quando o sinal voltar, recarregue a página.');return}}
@@ -104,8 +105,8 @@ function avisaPend(){const n=PEND.size;$('#pend').classList.toggle('hide',!n);$(
 function rota(){if(!auth.currentUser||!EU)return;const v=vista();menuCel(false);$('#mIni').classList.toggle('hide',v=='inicio');
 VIEWS.forEach(x=>$('#v-'+x).classList.toggle('hide',x!==v));
 document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')=='#'+v));
-if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='lista')rLista();if(v=='equipe')rEquipe()}
-function refresh(){if(!EU)return;lembraCopia();const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='lista')rLista();else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
+if(v=='inicio')rIni();if(v=='cadastro')rCad();if(v=='captura'){rCapLista();abreCap()}if(v=='laudo')rLaudo();if(v=='banco')rBanco();if(v=='lista')rLista();if(v=='resultados')rRes();if(v=='equipe')rEquipe()}
+function refresh(){if(!EU)return;lembraCopia();const v=vista();if(v=='inicio')rIni();else if(v=='equipe')rEquipe();else if(v=='banco')rBanco(true);else if(v=='lista')rLista();else if(v=='resultados')rRes();else if(v=='laudo')rLaudo(true);else if(v=='captura')rCapLista();else rCad()}
 window.addEventListener('hashchange',rota);
 /* no celular as abas ficam atrás do botão Menu (style.css esconde a barra em telas estreitas) */
 function menuCel(a){$('#nav').classList.toggle('aberto',a);$('#mMenu').setAttribute('aria-expanded',a)}
@@ -438,8 +439,8 @@ let VANT={},lsFalta=0,lsBusca=false,lsAt=[];
 const diaIso=s=>{const d=dBr(s);return d?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:''};
 const laudoTxt=l=>l&&l.assinado?'Assinado':antigo(l)?'Importado':'Aguardando';
 async function buscaAnt(){if(lsBusca)return;const f=[];K.forEach(k=>{for(let n=1;n<(k.visita||1);n++)if(VANT[k.code+'_V'+n]===undefined)f.push(k.code+'_V'+n)});if(!f.length){lsFalta=0;return}
-lsBusca=true;let e=0;await Promise.all(f.map(id=>getDoc(doc(db,'visitas',id)).then(s=>{VANT[id]=s.exists()?s.data():null},()=>e++)));lsBusca=false;lsFalta=e;if(EU&&vista()=='lista')pintaLista()}
-function atendimentos(){const o=[];K.forEach(k=>{const add=(n,v,tipo)=>o.push({code:k.code,visita:n,nome:nome(k),chave:nomeK(k),nasc:k.nasc||'',faixa:k.faixa||'',escola:v.escola||k.escola||SEM_ESCOLA,turma:[v.serie||k.serie,v.serie?v.turma:k.turma].filter(Boolean).join(' '),dia:diaIso(v.enviado),tipo:TIPO[tipo||'primeira']||tipo,laudo:laudoTxt(v.laudo)});
+lsBusca=true;let e=0;await Promise.all(f.map(id=>getDoc(doc(db,'visitas',id)).then(s=>{VANT[id]=s.exists()?s.data():null},()=>e++)));lsBusca=false;lsFalta=e;if(EU&&vista()=='lista')pintaLista();if(EU&&vista()=='resultados')pintaRes()}
+function atendimentos(){const o=[];K.forEach(k=>{const add=(n,v,tipo)=>o.push({code:k.code,visita:n,nome:nome(k),chave:nomeK(k),nasc:k.nasc||'',faixa:k.faixa||'',escola:v.escola||k.escola||SEM_ESCOLA,turma:[v.serie||k.serie,v.serie?v.turma:k.turma].filter(Boolean).join(' '),dia:diaIso(v.enviado),tipo:TIPO[tipo||'primeira']||tipo,laudo:laudoTxt(v.laudo),l:v.laudo});
 for(let n=1;n<(k.visita||1);n++){const v=VANT[k.code+'_V'+n];if(v&&v.enviado)add(n,v,v.tipo)}
 if(k.enviado)add(k.visita||1,k,k.tipoVisita)});return o}
 const lsF=()=>({escola:$('#lsEsc').value,turma:$('#lsTur').value,de:$('#lsDe').value,ate:$('#lsAte').value});
@@ -460,6 +461,32 @@ const lsNome=()=>['Crianças atendidas',lsF().escola,new Date().toLocaleDateStri
 $('#lsImp').addEventListener('click',()=>{let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=folha(lsAt,lsF(),agora());
 const t0=document.title;document.title=lsNome();addEventListener('afterprint',()=>{document.title=t0;pa.innerHTML=''},{once:true});setTimeout(()=>window.print(),100)});
 $('#lsCsv').addEventListener('click',()=>baixa({nome:lsNome()+'.csv',blob:new Blob([planilha(lsAt)],{type:'text/csv;charset=utf-8'})}));
+
+/* resultados por escola: uma folha de totais, só o administrador. Cada criança conta uma vez, pela visita mais recente do período.
+   A folha oficial só usa laudo assinado; a prévia usa todos e sai marcada "não enviar" */
+const CIDADE='Abreu e Lima, PE';
+let rsD=null;
+const rsF=()=>({escola:$('#rsEsc').value,turma:'',de:$('#rsDe').value,ate:$('#rsAte').value});
+function rRes(){if(!pode('resultados'))return;if(ready)buscaAnt();pintaRes()}
+function pintaRes(){const t=atendimentos();opcoes('#rsEsc','Escolha a escola',t.map(a=>a.escola).filter(e=>e!=SEM_ESCOLA));
+const f=rsF(),av=[],previa=$('#rsPre').checked,ult={},l=f.escola&&ready?filtra(t,f):[];rsD=null;
+l.forEach(a=>{if(!ult[a.code]||a.visita>ult[a.code].visita)ult[a.code]=a});
+const todos=Object.values(ult),com=todos.filter(a=>a.l&&a.l.risco),as=com.filter(a=>a.l.assinado),usa=previa?com:as,r=repetidas(l);
+if(f.de&&f.ate&&f.de>f.ate)av.push('A data "De" está depois da data "Até".');
+if(r.length)av.push(`Mesmo nome em mais de um cadastro: ${r.join('; ')}. Se for a mesma criança, ela está contada mais de uma vez.`);
+if(lsBusca)av.push('Buscando as visitas anteriores…');
+if(lsFalta)av.push(`Faltam ${lsFalta} visita(s) anterior(es) que não carregaram. Confira a internet e abra esta tela de novo.`);
+if(ready&&!(NUV.criancas&&NUV.chave))av.push('Mostrando o que está guardado neste aparelho. Com internet, os números se completam.');
+if(usa.length&&usa.length<MIN_TURMA)av.push(`São só ${usa.length} criança(s): com tão poucas, dá para descobrir de quem é o resultado. Melhor esperar mais laudos.`);
+$('#rsAv').textContent=av.join(' ');
+$('#rsTot').textContent=!ready?'Carregando da nuvem…':!f.escola?'Escolha uma escola.':!todos.length?'Nenhuma criança atendida com estes filtros.':`${as.length} de ${todos.length} ${todos.length==1?'laudo assinado':'laudos assinados'} pelo dentista`+(as.length||previa?'':'. Sem laudo assinado, só dá para ver a prévia.');
+if(usa.length){const ds=usa.map(a=>a.dia).filter(Boolean).sort(),d1=brDia(ds[0]),d2=brDia(ds[ds.length-1]);
+rsD={escola:f.escola,cidade:CIDADE,datas:!d1?'':d1==d2?'em '+d1:`de ${d1} a ${d2}`,previa,fora:todos.length-usa.length,quando:new Date().toLocaleDateString('pt-BR'),l:usa.map(a=>({risco:a.l.risco,orto:a.l.orto,img:a.l.img,dentes:a.l.dentes,turma:a.turma,assinado:!!a.l.assinado}))}}
+/* na tela vai sem a regra de página, para não mudar a impressão do laudo */
+$('#rsVer').innerHTML=rsD?folhaEscola(rsD):'';$('#rsImp').disabled=!rsD||lsBusca}
+['#rsEsc','#rsDe','#rsAte','#rsPre'].forEach(s=>$(s).addEventListener('change',pintaRes));
+$('#rsImp').addEventListener('click',()=>{if(!rsD)return;let pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=folhaEscola(rsD)+'<style>@page{size:A4 portrait;margin:12mm}</style>';
+const t0=document.title;document.title=[rsD.previa?'PRÉVIA (não enviar)':'','Resultado da triagem',rsD.escola,rsD.quando.replace(/\//g,'-')].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g,'');addEventListener('afterprint',()=>{document.title=t0;pa.innerHTML=''},{once:true});setTimeout(()=>window.print(),100)});
 
 /* equipe */
 let eAssUrl='';
