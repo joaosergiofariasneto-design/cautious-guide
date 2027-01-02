@@ -11,8 +11,8 @@ const FOTOS=[
 {k:'frontal',t:'Frontal em oclusão',g:'Capture os dentes de frente',p:'Dentes fechados, mordida leve. Celular reto, na altura da boca.',s:'frente'},
 {k:'latd',t:'Lateral direita',g:'Capture o lado direito',p:'Lado direito da criança, à sua esquerda. Dentes fechados. Puxe o afastador e mostre do canino ao último molar.',s:'lado'},
 {k:'late',t:'Lateral esquerda',g:'Capture o lado esquerdo',p:'Lado esquerdo da criança, à sua direita. Dentes fechados. Puxe o afastador e mostre do canino ao último molar.',s:'lado'},
-{k:'ocs',t:'Oclusal superior',g:'Capture os dentes superiores',p:'Cabeça para trás, boca bem aberta. Com o espelho, mostre a arcada de cima inteira.',s:'arco'},
-{k:'oci',t:'Oclusal inferior',g:'Capture os dentes inferiores',p:'Queixo para baixo, boca bem aberta, língua para trás. Com o espelho, mostre a arcada de baixo inteira.',s:'arcoi'}];
+{k:'ocs',t:'Oclusal superior',g:'Capture os dentes superiores',p:'Cabeça bem para trás, boca bem aberta. Celular para o céu da boca. Espere focar os dentes do fundo.',s:'arco'},
+{k:'oci',t:'Oclusal inferior',g:'Capture os dentes inferiores',p:'Boca bem aberta, língua para trás. Celular para os molares. Espere focar os dentes do fundo.',s:'arcoi'}];
 const GUIA={frente:'<ellipse cx="50" cy="50" rx="40" ry="17" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/><line x1="10" y1="50" x2="90" y2="50" stroke="#fff8" stroke-width=".3"/>',
 lado:'<ellipse cx="50" cy="50" rx="38" ry="18" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="2 1.5"/>',
 arco:'<path d="M15 78 C15 20 85 20 85 78" fill="none" stroke="#fff" stroke-width=".7" stroke-dasharray="2 1.5"/>',
