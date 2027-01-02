@@ -167,3 +167,4 @@ main{padding-top:16px}.pn{padding:16px;border-radius:18px}
 .rs-l{display:flex;gap:6mm}.rs-l i{display:inline-block;width:3.5mm;height:3.5mm;border-radius:.6mm;margin-right:1.5mm;vertical-align:-.4mm}
 .rs ul{margin:1mm 0 0;padding-left:5mm}.rs li{margin:0 0 1mm}.rs .rs-r{margin-top:5mm;padding-top:2mm;border-top:.3mm solid #bbb;font-size:8.5pt;color:#555}.rs h2,.rs-t,.rs-g,.rs-k{break-inside:avoid}.rs h2{break-after:avoid}
 #rsVer .rs{min-width:186mm;max-width:186mm;padding:6mm 0}
+.rs-ci{background:#d5d5d5;color:#1c1c1c}.rs-q>div{break-inside:avoid;margin:3mm 0 0}.rs-n{margin-top:3mm!important}
